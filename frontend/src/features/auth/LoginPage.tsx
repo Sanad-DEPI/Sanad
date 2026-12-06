@@ -1,3 +1,4 @@
+import logoMark from '../../assets/logo-mark.png'
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
@@ -67,7 +68,7 @@ export function LoginPage() {
     <div className="login-page">
       <section className="login-card" aria-labelledby="login-heading">
         <div className="login-brand">
-          <span className="brand-mark">S</span>
+          <img className="brand-logo" src={logoMark} alt="" />
           <span>SANAD</span>
         </div>
         <h1 id="login-heading">Sign in</h1>

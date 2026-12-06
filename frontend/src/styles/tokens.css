@@ -67,6 +67,43 @@
   --focus-ring: 0 0 0 3px rgba(207, 160, 44, 0.55);
   --transition: 150ms ease;
 
+  --color-primary-deep: #0d2a1d;
+  --color-cream: #f6f0de;
+  --color-cream-muted: rgba(246, 240, 222, 0.74);
+  --color-cream-line: rgba(246, 240, 222, 0.2);
+  --color-cream-wash: rgba(246, 240, 222, 0.08);
+  --color-gold-line: rgba(207, 160, 44, 0.45);
+  --color-scrim-start: rgba(13, 42, 29, 0.35);
+  --color-scrim-end: rgba(13, 42, 29, 0.82);
+  --color-header-glass: rgba(246, 240, 222, 0.94);
+  --color-coin-edge: #8d6a12;
+
+  --font-size-4xl: clamp(2.6rem, 6.4vw, 5rem);
+  --font-size-stat: clamp(2.5rem, 5vw, 4rem);
+  --font-weight-light: 300;
+
+  --space-9: 7rem;
+  --section-space: clamp(4rem, 9vw, 7.5rem);
+  --header-height: 4.5rem;
+  --container-wide: 82rem;
+  --border-width: 1px;
+  --border-width-strong: 2px;
+
+  --radius-xl: 1.75rem;
+  --shadow-lg: 0 24px 60px rgba(13, 42, 29, 0.28);
+
+  --duration-reveal: 800ms;
+  --duration-medium: 350ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --marquee-duration: 48s;
+  --marquee-duration-slow: 70s;
+
+  --coin-size: 5.5rem;
+  --coin-size-small: 3.75rem;
+  --coin-depth: 0.6rem;
+  --z-header: 50;
+  --z-coin: 40;
+
   --color-primary-dark: var(--color-primary-hover);
   --color-muted: var(--color-text-muted);
   --color-error: var(--color-danger);
