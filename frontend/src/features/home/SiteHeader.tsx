@@ -10,7 +10,7 @@ export function SiteHeader() {
   const scrolled = useScrolled(24)
   const [open, setOpen] = useState(false)
   const solid = scrolled || open
-  const logo = solid ? '/brand/sanad-logo.png' : '/brand/sanad-logo-cream.png'
+  const logo = '/brand/sanad-logo-cream.png'
   const classes = ['site-header', solid && 'site-header--solid'].filter(Boolean).join(' ')
 
   return (
@@ -29,6 +29,12 @@ export function SiteHeader() {
         </nav>
 
         <div className="site-header__actions">
+          <Link className="site-header__login" to="/login">
+            {content.header.login}
+          </Link>
+          <Link className="button button--accent" to="/donate">
+            {content.header.donate}
+          </Link>
           <button
             type="button"
             className="site-header__lang"
@@ -38,12 +44,6 @@ export function SiteHeader() {
           >
             {content.header.switchTo}
           </button>
-          <Link className="site-header__login" to="/login">
-            {content.header.login}
-          </Link>
-          <Link className="button button--accent" to="/donate">
-            {content.header.donate}
-          </Link>
           <button
             type="button"
             className="site-header__toggle"

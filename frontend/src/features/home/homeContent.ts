@@ -80,7 +80,6 @@ export interface HomeContent {
   impact: { title: string; text: string; year: string; stats: StatItem[] }
   partners: { title: string; names: string[] }
   work: { title: string; text: string; cta: string; listLabel: string; items: WorkItem[] }
-  ticker: string
   campaigns: {
     title: string
     all: string
@@ -174,18 +173,15 @@ const ar: HomeContent = {
   },
   work: {
     title: 'عونٌ اليوم، وسَنَدٌ للغد.',
-    text: 'خمسة أشياء نفعلها في كل استجابة، مع شركاء يعيشون في المكان نفسه.',
+    text: 'ثلاثة أبواب للعطاء، وكلها تصل إلى من يحتاجها فعلاً، مع شركاء يعيشون في المكان نفسه.',
     cta: 'كيف نعمل',
-    listLabel: 'ما نقوم به',
+    listLabel: 'أنواع التبرّع',
     items: [
-      { title: 'غذاء وإغاثة', text: 'تصل الأسرة سلة غذاء وماء ومستلزمات خلال أيام من لحظة البلاغ.', scene: 'nile' },
-      { title: 'سكن آمن', text: 'نرمّم البيوت مع أهلها ونبنيها بطريقة أكثر أماناً تدوم لسنوات.', scene: 'village' },
-      { title: 'مياه نظيفة', text: 'نُصلح الآبار والمحطات ونسلّمها للجنة من أهل القرية تحرص على بقائها تعمل.', scene: 'water' },
-      { title: 'رعاية صحية', text: 'قوافل طبية وأدوية مجانية تصل إلى القرى البعيدة عن أقرب مستشفى.', scene: 'clinic' },
-      { title: 'تعليم وتدريب', text: 'مدارس تُفتح من جديد، وحِرَف تُتعلَّم، ومهارات تبقى حين نرحل.', scene: 'school' },
+      { title: 'عام', text: 'يصل إلى أكثر الاحتياجات إلحاحاً في أي وقت، فنتحرك خلال ساعات دون انتظار حملة بعينها.', scene: 'village' },
+      { title: 'الصحة', text: 'قوافل طبية وأدوية مجانية وعلاج للأسر التي يبعد عنها أقرب مستشفى.', scene: 'clinic' },
+      { title: 'التعليم', text: 'فصول تُجهَّز وأطفال يعودون إلى مدارسهم، وحِرَف تُتعلَّم وتبقى حين نرحل.', scene: 'school' },
     ],
   },
-  ticker: 'من أول سلة غذاء · إلى آخر سقف يُبنى',
   campaigns: {
     title: 'حملات جارية',
     all: 'كل الحملات',
@@ -198,7 +194,7 @@ const ar: HomeContent = {
     items: [
       {
         id: 'sohag-water',
-        type: 'مياه',
+        type: 'عام',
         status: 'حملة جارية',
         place: 'سوهاج، صعيد مصر',
         date: '2026-11-18',
@@ -212,7 +208,7 @@ const ar: HomeContent = {
       },
       {
         id: 'minya-homes',
-        type: 'سكن',
+        type: 'عام',
         status: 'حملة جارية',
         place: 'المنيا، صعيد مصر',
         date: '2026-11-09',
@@ -487,18 +483,15 @@ const en: HomeContent = {
   },
   work: {
     title: 'Help today. Support for tomorrow.',
-    text: 'Five things we do in every response, with partners who already live there.',
+    text: 'Three ways to give, each reaching someone who truly needs it, with partners who already live there.',
     cta: 'How we work',
-    listLabel: 'What we do',
+    listLabel: 'Types of donation',
     items: [
-      { title: 'Food and relief', text: 'Food, water and essentials reach families within days of the alert.', scene: 'nile' },
-      { title: 'Safe homes', text: 'We repair homes with their families and rebuild them to a safer standard that lasts.', scene: 'village' },
-      { title: 'Clean water', text: 'We repair wells and plants, then hand each one to a village committee that keeps it running.', scene: 'water' },
-      { title: 'Health care', text: 'Free medical convoys and medicine reach villages far from the nearest hospital.', scene: 'clinic' },
-      { title: 'Learning and training', text: 'Schools reopen, trades are learned, and skills stay when we leave.', scene: 'school' },
+      { title: 'General', text: 'Goes to the most urgent need at any moment, so we can move within hours without waiting for a campaign.', scene: 'village' },
+      { title: 'Health', text: 'Free medical convoys, medicine and treatment for families far from the nearest hospital.', scene: 'clinic' },
+      { title: 'Education', text: 'Classrooms equipped, children back in school, and trades learned that stay when we leave.', scene: 'school' },
     ],
   },
-  ticker: 'From the first food parcel · To the last roof rebuilt',
   campaigns: {
     title: 'Active campaigns',
     all: 'All campaigns',
@@ -511,7 +504,7 @@ const en: HomeContent = {
     items: [
       {
         id: 'sohag-water',
-        type: 'Water',
+        type: 'General',
         status: 'Active campaign',
         place: 'Sohag, Upper Egypt',
         date: '2026-11-18',
@@ -525,7 +518,7 @@ const en: HomeContent = {
       },
       {
         id: 'minya-homes',
-        type: 'Housing',
+        type: 'General',
         status: 'Active campaign',
         place: 'Minya, Upper Egypt',
         date: '2026-11-09',

@@ -1,5 +1,3 @@
-import { createContext } from 'react'
-
 export type Language = 'ar' | 'en'
 
 export interface LanguageContextValue {
@@ -39,5 +37,3 @@ export function buildLanguageValue(
     formatDate: (isoDate) => date.format(new Date(`${isoDate}T12:00:00Z`)),
   }
 }
-
-export const LanguageContext = createContext<LanguageContextValue>(buildLanguageValue('ar', () => {}))

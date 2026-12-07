@@ -49,14 +49,12 @@ export function AppLayout() {
       </main>
 
       <footer className="app-footer">
-        <div className="container">
-          <div className="app-footer__top">
-            <p className="app-footer__motto">{t('footer.motto')}</p>
-            <span className="app-footer__tagline">{t('brand.tagline')}</span>
+        <div className="container app-footer__inner">
+          <div className="brand">
+            <span className="brand-mark">{t('brand.mark')}</span>
+            <span>{t('brand.name')}</span>
           </div>
-          <div className="app-footer__mark" aria-hidden="true">
-            {t('brand.name')}
-          </div>
+          <span className="muted">{t('brand.tagline')}</span>
         </div>
       </footer>
     </div>

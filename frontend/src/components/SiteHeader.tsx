@@ -1,7 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import markDark from '../assets/logo-mark.png'
-import markLight from '../assets/logo-mark-light.png'
 import { useAuth } from '../features/auth/authContext'
 import { useTranslation } from '../i18n/languageContext'
 import { LanguageSwitch } from './LanguageSwitch'
@@ -66,7 +64,7 @@ export function SiteHeader() {
     <>
       <header className={classes}>
         <Link to="/" className="brand" onClick={() => setOpen(false)}>
-          <img className="brand-logo" src={dark ? markLight : markDark} alt="" />
+          <span className="brand-mark">{t('brand.mark')}</span>
           <span>{t('brand.name')}</span>
         </Link>
 

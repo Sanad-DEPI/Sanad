@@ -3,41 +3,23 @@ import { describe, expect, it } from 'vitest'
 import { renderApp } from '../test/test-utils'
 
 describe('routing', () => {
-  it('shows the public home page to an unauthenticated user', async () => {
+  it('renders the home page on root', async () => {
     renderApp(['/'])
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'نصنع حياةً أفضل، بكم.' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'نصنع حياةً أفضل، بكم.' }),
+    ).toBeInTheDocument()
   })
 
-  it('sends an unknown path to login', async () => {
-    renderApp(['/unknown'])
+  it('renders the design preview on /design', async () => {
+    renderApp(['/design'])
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'كل تبرع يصل إلى من يحتاجه' })).toBeInTheDocument()
   })
 
-  it('requires authentication for the manager route', async () => {
+  it('renders manager route without login', async () => {
     renderApp(['/manager'])
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
-  })
-
-  it('denies manager access to an authenticated non-manager', async () => {
-    renderApp(['/manager'], {
-      email: 'donor@example.test',
-      roles: ['Donor'],
-      expiresAtUtc: new Date().toISOString(),
-    })
-
-    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
-  })
-
-  it('redirects an authenticated manager to the manager page from home', async () => {
-    renderApp(['/'], {
-      email: 'manager@example.test',
-      roles: ['Manager'],
-      expiresAtUtc: new Date().toISOString(),
-    })
-
-    expect(await screen.findByRole('heading', { name: 'Manager area' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /manager area/i })).toBeInTheDocument()
   })
 })

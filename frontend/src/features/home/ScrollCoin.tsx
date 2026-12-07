@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { prefersReducedMotion } from './hooks'
 
-const layers = Array.from({ length: 9 }, (_, index) => index)
-
 function Emblem() {
   return (
     <svg className="coin__emblem" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
@@ -12,19 +10,25 @@ function Emblem() {
   )
 }
 
-export function Coin3D() {
+export function ScrollCoin() {
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const root = rootRef.current
-    if (!root || prefersReducedMotion()) return
+    if (!root) return
+    const reduced = prefersReducedMotion()
     let frame = 0
     const update = () => {
       frame = 0
       const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
       const progress = Math.min(1, window.scrollY / max)
-      root.style.setProperty('--coin-rotation', `${window.scrollY * 0.45}deg`)
+      const angle = (window.scrollY * 0.45 * Math.PI) / 180
+      const scale = reduced ? 1 : 0.35 + 0.65 * Math.abs(Math.cos(angle))
+      const footer = document.querySelector('.site-footer')
+      const nearEnd = footer ? footer.getBoundingClientRect().top < window.innerHeight * 0.9 : false
+      root.style.setProperty('--coin-scale', String(scale))
       root.style.setProperty('--coin-progress', String(progress))
+      root.style.setProperty('--coin-opacity', nearEnd ? '0' : '1')
     }
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update)
@@ -42,15 +46,7 @@ export function Coin3D() {
   return (
     <div className="coin" ref={rootRef} aria-hidden="true">
       <div className="coin__body">
-        {layers.map((index) => (
-          <span key={index} className="coin__layer" style={{ ['--layer' as string]: index }} />
-        ))}
-        <span className="coin__face coin__face--front">
-          <Emblem />
-        </span>
-        <span className="coin__face coin__face--back">
-          <Emblem />
-        </span>
+        <Emblem />
       </div>
     </div>
   )

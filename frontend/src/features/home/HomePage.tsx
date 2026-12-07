@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../app/i18n/useLanguage'
 import { Progress } from '../../components/Progress'
-import { Coin3D } from './Coin3D'
+import { ScrollCoin } from './ScrollCoin'
 import { GiveCard } from './GiveCard'
 import { homeContent, type HomeContent, type StatItem } from './homeContent'
 import { useCountUp, useInView } from './hooks'
@@ -121,7 +121,6 @@ function Impact({ content }: { content: HomeContent }) {
 function Partners({ content }: { content: HomeContent }) {
   return (
     <section className="partners" aria-label={content.partners.title}>
-      <p className="partners__title">{content.partners.title}</p>
       <Marquee items={content.partners.names} slow />
     </section>
   )
@@ -346,7 +345,6 @@ function Updates({ content }: { content: HomeContent }) {
 function Wall({ content }: { content: HomeContent }) {
   return (
     <section className="wall">
-      <Marquee items={[content.ticker]} />
       <div className="wrap">
         <Reveal className="section-head section-head--row">
           <div>
@@ -461,7 +459,7 @@ export function HomePage() {
         <Wall content={content} />
       </main>
       <Footer content={content} />
-      <Coin3D />
+      <ScrollCoin />
     </div>
   )
 }

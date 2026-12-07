@@ -1,11 +1,13 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { setLanguage } from '../../app/i18n/languageStore'
 import { renderApp } from '../../test/test-utils'
 
 describe('HomePage', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    setLanguage('ar')
   })
 
   it('opens in Arabic with right-to-left direction and Arabic digits', async () => {

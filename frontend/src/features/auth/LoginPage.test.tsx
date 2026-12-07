@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { renderApp } from '../../test/test-utils'
 
 describe('LoginPage', () => {
-  it('renders the sign-in form at /login', async () => {
+  it('is not routed; home renders instead', async () => {
     renderApp(['/login'])
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Email' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Password')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'نصنع حياةً أفضل، بكم.' }),
+    ).toBeInTheDocument()
   })
 })

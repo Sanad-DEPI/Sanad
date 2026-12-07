@@ -140,6 +140,17 @@ a {
   margin-bottom: var(--space-5);
 }
 
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-accent);
+  font-size: var(--font-size-md);
+}
+
 .app-shell {
   min-height: 100vh;
 }
@@ -319,7 +330,7 @@ a {
 }
 
 .button--lg {
-  min-height: calc(var(--control-height-md) + var(--space-1));
+  min-height: var(--control-height-lg);
   padding-inline: var(--space-6);
   font-size: var(--font-size-md);
 }
@@ -496,43 +507,17 @@ a {
 }
 
 .app-footer {
-  overflow: hidden;
-  border-block-start: 1px solid color-mix(in srgb, var(--color-primary-soft) 20%, var(--color-primary));
-  padding-block-start: var(--space-8);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  padding-block: var(--space-6);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
 }
 
-.app-footer__top {
+.app-footer__inner {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-}
-
-.app-footer__motto {
-  margin: 0;
-  font-family: var(--font-family-display);
-  font-size: var(--font-size-xl);
-  font-weight: var(--font-weight-display);
-}
-
-.app-footer__tagline {
-  color: var(--color-primary-soft);
-  font-size: var(--font-size-sm);
-}
-
-.app-footer__mark {
-  margin-block-start: var(--space-6);
-  margin-block-end: -0.12em;
-  color: color-mix(in srgb, var(--color-primary-soft) 14%, var(--color-primary));
-  font-family: var(--font-family-display);
-  font-size: clamp(7rem, 24vw, 20rem);
-  font-weight: var(--font-weight-display);
-  line-height: 0.9;
-  text-align: center;
-  user-select: none;
 }
 
 .button:active:not(:disabled) {
@@ -755,7 +740,7 @@ a {
 }
 
 .coin__rim {
-  background: var(--color-silver);
+  background: var(--color-accent-hover);
   transform: translateZ(calc((var(--layer) - 7.5) * var(--coin-step)));
 }
 
@@ -769,8 +754,8 @@ a {
     var(--color-accent) 55%,
     var(--color-accent-hover)
   );
-  border: calc(var(--coin-size) / 14) solid var(--color-silver);
-  box-shadow: inset 0 0 0 calc(var(--coin-size) / 40) color-mix(in srgb, var(--color-silver) 70%, black);
+  border: calc(var(--coin-size) / 18) solid var(--color-accent-hover);
+  box-shadow: inset 0 0 0 calc(var(--coin-size) / 36) color-mix(in srgb, var(--color-accent) 55%, white);
 }
 
 .coin__face--front {
@@ -901,6 +886,12 @@ a {
 
 .site-header .brand {
   color: inherit;
+}
+
+.site-header--clear .brand-mark,
+.site-header--open .brand-mark {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .site-nav {
@@ -1325,49 +1316,4 @@ a {
   .intro {
     display: none;
   }
-}
-
-html {
-  scroll-padding-block-start: var(--header-height);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-  }
-}
-
-::selection {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-}
-
-.hero--home {
-  background:
-    radial-gradient(ellipse at 28% 45%, color-mix(in srgb, var(--color-accent) 16%, var(--color-primary)), transparent 62%),
-    var(--color-primary);
-}
-
-.app-main--full .section {
-  padding-block: var(--space-9);
-}
-
-.cta-band {
-  padding-block: var(--space-9);
-}
-
-.button--accent:hover:not(:disabled) {
-  box-shadow: 0 var(--space-2) var(--space-5) var(--color-accent-ripple);
-}
-
-.brand-logo {
-  display: block;
-  height: calc(var(--control-height-md) + var(--space-1));
-  width: auto;
-}
-
-.intro__logo {
-  width: var(--slot-size);
-  height: auto;
-  animation: fade-up 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }

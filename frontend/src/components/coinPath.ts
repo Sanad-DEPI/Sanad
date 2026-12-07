@@ -6,6 +6,11 @@ export interface CoinPose {
   tilt: number
 }
 
+export interface CoinStop {
+  at: number
+  pose: CoinPose
+}
+
 export interface CoinSlot {
   x: number
   y: number
@@ -18,127 +23,66 @@ export interface CoinViewport {
   maxScroll: number
 }
 
-export function easeInOutQuart(value: number): number {
+export function smoothstep(value: number): number {
   const t = Math.min(Math.max(value, 0), 1)
+  return t * t * (3 - 2 * t)
+}
+
+export function snap(value: number): number {
+  const t = Math.min(Math.max((value - 0.25) / 0.5, 0), 1)
   return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2
 }
 
-export function mixPose(from: CoinPose, to: CoinPose, t: number): CoinPose {
-  const mix = (a: number, b: number) => a * (1 - t) + b * t
+export function poseAt(stops: CoinStop[], position: number): CoinPose {
+  const first = stops[0]
+  const last = stops[stops.length - 1]
+
+  if (!first || !last) {
+    return { x: 0, y: 0, size: 0, spin: 0, tilt: 0 }
+  }
+  if (position <= first.at) {
+    return first.pose
+  }
+  if (position >= last.at) {
+    return last.pose
+  }
+
+  const nextIndex = stops.findIndex((stop) => stop.at > position)
+  const from = stops[nextIndex - 1]
+  const to = stops[nextIndex]
+  const t = snap((position - from.at) / (to.at - from.at))
+  const mix = (a: number, b: number) => a + (b - a) * t
+
   return {
-    x: mix(from.x, to.x),
-    y: mix(from.y, to.y),
-    size: mix(from.size, to.size),
-    spin: mix(from.spin, to.spin),
-    tilt: mix(from.tilt, to.tilt),
+    x: mix(from.pose.x, to.pose.x),
+    y: mix(from.pose.y, to.pose.y),
+    size: mix(from.pose.size, to.pose.size),
+    spin: mix(from.pose.spin, to.pose.spin),
+    tilt: mix(from.pose.tilt, to.pose.tilt),
   }
 }
 
-export const stationEntry = 0.92
-
-export function stationTriggers(slots: CoinSlot[], viewport: CoinViewport, entry = stationEntry): number[] {
-  let previous = 0
+export function buildStops(slots: CoinSlot[], viewport: CoinViewport, anchor = 0.35): CoinStop[] {
+  let previous = -1
 
   return slots.map((slot, index) => {
-    if (index === 0) {
-      return Number.NEGATIVE_INFINITY
+    const wanted = index === 0 ? 0 : slot.y - viewport.height * anchor
+    let at = Math.min(Math.max(wanted, 0), viewport.maxScroll)
+    if (at <= previous) {
+      at = previous + 1
     }
-    const wanted = slot.y - viewport.height * entry
-    const trigger = Math.max(previous, Math.min(wanted, viewport.maxScroll - 8))
-    previous = trigger
-    return trigger
-  })
-}
+    previous = at
 
-export function stationAt(triggers: number[], scrollY: number): number {
-  let station = 0
-  triggers.forEach((trigger, index) => {
-    if (scrollY >= trigger) {
-      station = index
-    }
-  })
-  return station
-}
-
-export function slotPose(slot: CoinSlot, index: number, scrollY: number, viewport: CoinViewport): CoinPose {
-  const viewportY = slot.y - scrollY
-
-  return {
-    x: (slot.x - viewport.width / 2) / (viewport.width / 2),
-    y: (viewport.height / 2 - viewportY) / (viewport.height / 2),
-    size: slot.width / viewport.height,
-    spin: Math.PI * 2 * index,
-    tilt: index % 2 === 0 ? 0.18 : -0.14,
-  }
-}
-
-export function flightDuration(steps: number): number {
-  return Math.min(1000 + 150 * (Math.max(steps, 1) - 1), 1700)
-}
-
-export interface CoinFlight {
-  from: number
-  to: number
-  progress: number
-}
-
-interface ActiveFlight {
-  from: number
-  to: number
-  start: number
-  duration: number
-}
-
-export class StationQueue {
-  private parked = -1
-  private flight: ActiveFlight | null = null
-
-  get busy(): boolean {
-    return this.flight !== null
-  }
-
-  get station(): number {
-    return this.parked
-  }
-
-  clamp(last: number) {
-    if (last < 0) {
-      return
-    }
-    this.parked = Math.min(this.parked, last)
-    if (this.flight) {
-      this.flight.from = Math.min(this.flight.from, last)
-      this.flight.to = Math.min(this.flight.to, last)
-    }
-  }
-
-  step(now: number, wanted: number): CoinFlight {
-    if (this.parked === -1) {
-      this.parked = wanted
-    }
-
-    if (this.flight && now - this.flight.start >= this.flight.duration) {
-      this.parked = this.flight.to
-      this.flight = null
-    }
-
-    if (!this.flight && wanted !== this.parked) {
-      this.flight = {
-        from: this.parked,
-        to: wanted,
-        start: now,
-        duration: flightDuration(Math.abs(wanted - this.parked)),
-      }
-    }
-
-    if (!this.flight) {
-      return { from: this.parked, to: this.parked, progress: 1 }
-    }
-
+    const viewportY = slot.y - at
     return {
-      from: this.flight.from,
-      to: this.flight.to,
-      progress: (now - this.flight.start) / this.flight.duration,
+      at,
+      pose: {
+        x: (slot.x - viewport.width / 2) / (viewport.width / 2),
+        y: (viewport.height / 2 - viewportY) / (viewport.height / 2),
+        size: slot.width / viewport.height,
+        spin: Math.PI * 2 * index,
+        tilt: index % 2 === 0 ? 0.18 : -0.14,
+      },
     }
-  }
+  })
 }

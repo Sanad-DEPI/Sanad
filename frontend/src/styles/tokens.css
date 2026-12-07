@@ -36,6 +36,8 @@
   --font-size-xl: 1.625rem;
   --font-size-2xl: 2.25rem;
   --font-size-3xl: clamp(2.25rem, 5.5vw, 3.75rem);
+  --font-size-display: clamp(2.25rem, 5vw, 4rem);
+  --font-size-stat: clamp(2.5rem, 6vw, 3.5rem);
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-bold: 700;
@@ -61,11 +63,31 @@
   --shadow-md: 0 10px 28px rgba(20, 35, 27, 0.1);
 
   --container-max: 72rem;
+  --measure: 40rem;
+  --preview-max: 24rem;
+  --header-height: 4.25rem;
+  --border-width-thick: 2px;
   --control-height-sm: 2.25rem;
   --control-height-md: 2.75rem;
   --control-height-lg: 3.5rem;
   --focus-ring: 0 0 0 3px rgba(207, 160, 44, 0.55);
   --transition: 150ms ease;
+  --duration-enter: 600ms;
+  --distance-enter: 1rem;
+  --lift-sm: -0.125rem;
+  --press-scale: 0.98;
+  --z-floating: 10;
+  --z-coin: 30;
+  --z-overlay: 50;
+  --z-header: 60;
+  --z-intro: 100;
+  --slot-size: 9rem;
+  --slot-size-lg: min(26rem, 55vh);
+  --slot-size-cta: 14rem;
+  --coin-size: 4.5rem;
+  --coin-tilt: 14deg;
+  --coin-turns: 1440deg;
+  --coin-perspective: 40rem;
 
   --color-primary-deep: #0d2a1d;
   --color-cream: #f6f0de;
@@ -75,10 +97,10 @@
   --color-gold-line: rgba(207, 160, 44, 0.45);
   --color-scrim-start: rgba(13, 42, 29, 0.35);
   --color-scrim-end: rgba(13, 42, 29, 0.82);
-  --color-header-glass: rgba(246, 240, 222, 0.94);
+  --color-header-glass: rgba(13, 42, 29, 0.66);
   --color-coin-edge: #8d6a12;
 
-  --font-size-4xl: clamp(2.6rem, 6.4vw, 5rem);
+  --font-size-4xl: clamp(2.4rem, 5vw, 4.25rem);
   --font-size-stat: clamp(2.5rem, 5vw, 4rem);
   --font-weight-light: 300;
 
@@ -109,4 +131,12 @@
   --color-error: var(--color-danger);
   --radius: var(--radius-lg);
   --shadow: var(--shadow-md);
+}
+
+@media (max-width: 720px) {
+  :root {
+    --slot-size: 5rem;
+    --slot-size-lg: 13rem;
+    --slot-size-cta: 9rem;
+  }
 }
