@@ -68,8 +68,6 @@ interface SunProps {
 function Sun({ x, y, r, tone = 'gold' }: SunProps) {
   return (
     <g>
-      <circle className={`scene__fill scene__fill--${tone}`} cx={x} cy={y} r={r * 1.7} opacity="0.14" />
-      <circle className={`scene__fill scene__fill--${tone}`} cx={x} cy={y} r={r * 1.3} opacity="0.22" />
       <circle className={`scene__fill scene__fill--${tone}`} cx={x} cy={y} r={r} />
     </g>
   )
@@ -114,21 +112,6 @@ function House({ x, y, width, height, tone = 'cream', dome = false }: HouseProps
   )
 }
 
-function Stars({ count = 18 }: { count?: number }) {
-  const items = Array.from({ length: count }, (_, index) => ({
-    x: (index * 137) % 780 + 10,
-    y: (index * 71) % 200 + 20,
-    r: 1 + (index % 3) * 0.7,
-  }))
-  return (
-    <g className="scene__fill scene__fill--cream" opacity="0.7">
-      {items.map((star) => (
-        <circle key={`${star.x}-${star.y}`} cx={star.x} cy={star.y} r={star.r} />
-      ))}
-    </g>
-  )
-}
-
 function River({ y }: { y: number }) {
   return (
     <g>
@@ -167,8 +150,7 @@ function Frame({ children, tone = 'dark' }: FrameProps) {
 function HeroScene() {
   return (
     <Frame tone="dusk">
-      <Stars />
-      <Sun x={560} y={250} r={58} />
+      <Sun x={350} y={230} r={46} />
       <Pyramid x={90} y={400} width={260} height={190} />
       <Pyramid x={300} y={410} width={190} height={140} />
       <Pyramid x={20} y={420} width={130} height={92} />

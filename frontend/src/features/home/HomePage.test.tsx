@@ -13,7 +13,7 @@ describe('HomePage', () => {
   it('opens in Arabic with right-to-left direction and Arabic digits', async () => {
     const { container } = renderApp(['/'])
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'نصنع حياةً أفضل، بكم.' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'نصنع حياةً أفضل، بكم' })).toBeInTheDocument()
     expect(container.querySelector('.site')).toHaveAttribute('dir', 'rtl')
     expect(screen.getByText(/٣٬٢١٠/)).toBeInTheDocument()
   })
@@ -24,7 +24,7 @@ describe('HomePage', () => {
 
     await user.click(await screen.findByRole('button', { name: 'التبديل إلى اللغة الإنجليزية' }))
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Making life better, through you.' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Making life better, through you' })).toBeInTheDocument()
     expect(container.querySelector('.site')).toHaveAttribute('dir', 'ltr')
     expect(document.documentElement.lang).toBe('en')
     expect(screen.getByText(/3,210/)).toBeInTheDocument()

@@ -2,7 +2,6 @@ import { useState, type CSSProperties, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../app/i18n/useLanguage'
 import { Progress } from '../../components/Progress'
-import { ScrollCoin } from './ScrollCoin'
 import { GiveCard } from './GiveCard'
 import { homeContent, type HomeContent, type StatItem } from './homeContent'
 import { useCountUp, useInView } from './hooks'
@@ -47,8 +46,7 @@ function Marquee({ items, slow = false }: { items: string[]; slow?: boolean }) {
 }
 
 function Hero({ content }: { content: HomeContent }) {
-  const { formatNumber, language } = useLanguage()
-  const initials = language === 'ar' ? ['أ', 'م', 'س', 'ن'] : ['A', 'M', 'S', 'N']
+  const { formatNumber } = useLanguage()
 
   return (
     <section className="masthead" id="top">
@@ -58,7 +56,7 @@ function Hero({ content }: { content: HomeContent }) {
       <div className="masthead__scrim" />
       <div className="wrap masthead__grid">
         <div className="masthead__copy">
-          <p className="eyebrow eyebrow--light">{content.hero.eyebrow}</p>
+          <p className="kicker kicker--light">{content.hero.eyebrow}</p>
           <h1 className="masthead__title">{content.hero.title}</h1>
           <p className="masthead__text">{content.hero.text}</p>
           <div className="masthead__actions">
@@ -74,18 +72,9 @@ function Hero({ content }: { content: HomeContent }) {
               {content.hero.alertText}
             </span>
           </a>
-          <div className="masthead__donors">
-            <span className="avatars" aria-hidden="true">
-              {initials.map((letter) => (
-                <span key={letter} className="avatars__item">
-                  {letter}
-                </span>
-              ))}
-            </span>
-            <span>
-              {formatNumber(3210)} {content.hero.donors}
-            </span>
-          </div>
+          <p className="masthead__donors">
+            {formatNumber(3210)} {content.hero.donors}
+          </p>
         </div>
         <div className="masthead__give">
           <GiveCard />
@@ -216,7 +205,7 @@ function Campaigns({ content }: { content: HomeContent }) {
                   </div>
                 </dl>
                 <div className="campaign__actions">
-                  <Link className="button button--accent" to={`/donate?campaign=${item.id}`}>
+                  <Link className="button button--primary" to={`/donate?campaign=${item.id}`}>
                     {copy.donate}
                   </Link>
                   <a className="link-arrow" href="#stories">
@@ -459,7 +448,6 @@ export function HomePage() {
         <Wall content={content} />
       </main>
       <Footer content={content} />
-      <ScrollCoin />
     </div>
   )
 }

@@ -7,7 +7,7 @@ describe('LoginPage', () => {
     renderApp(['/login'])
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'نصنع حياةً أفضل، بكم.' }),
+      await screen.findByRole('heading', { level: 1, name: 'نصنع حياةً أفضل، بكم' }),
     ).toBeInTheDocument()
   })
 })
