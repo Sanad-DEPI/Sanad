@@ -1,4 +1,4 @@
-namespace SANAD.Application.Features.StaffAdministration;
+﻿namespace SANAD.Application.Features.StaffAdministration;
 
 public interface IStaffAdministrationService
 {
@@ -6,15 +6,18 @@ public interface IStaffAdministrationService
 
     Task<StaffAdministrationResult<StaffAccountDto>> CreateAsync(
         CreateStaffAccountRequest request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? actorUserId = null);
 
     Task<StaffAdministrationResult<StaffAccountDto>> ChangeRoleAsync(
         string userId,
         ChangeStaffRoleRequest request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? actorUserId = null);
 
     Task<StaffAdministrationResult<StaffAccountDto>> SetActiveAsync(
         string userId,
         bool? isActive,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? actorUserId = null);
 }

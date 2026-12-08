@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using SANAD.Domain.Constants;
 
 namespace SANAD.Application.Features.StaffAdministration;
@@ -12,7 +12,8 @@ public sealed class StaffAdministrationService(IStaffAccountStore store) : IStaf
 
     public Task<StaffAdministrationResult<StaffAccountDto>> CreateAsync(
         CreateStaffAccountRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? actorUserId = null)
     {
         if (request is null ||
             string.IsNullOrWhiteSpace(request.Email) ||
@@ -26,13 +27,14 @@ public sealed class StaffAdministrationService(IStaffAccountStore store) : IStaf
                 StaffAdministrationResult<StaffAccountDto>.Invalid("Invalid staff account details."));
         }
 
-        return store.CreateAsync(request, cancellationToken);
+        return store.CreateAsync(request, cancellationToken, actorUserId);
     }
 
     public Task<StaffAdministrationResult<StaffAccountDto>> ChangeRoleAsync(
         string userId,
         ChangeStaffRoleRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? actorUserId = null)
     {
         if (string.IsNullOrWhiteSpace(userId) || request is null || !IsAllowedStaffRole(request.Role))
         {
@@ -40,13 +42,14 @@ public sealed class StaffAdministrationService(IStaffAccountStore store) : IStaf
                 StaffAdministrationResult<StaffAccountDto>.Invalid("Invalid staff role change."));
         }
 
-        return store.ChangeRoleAsync(userId, request.Role, cancellationToken);
+        return store.ChangeRoleAsync(userId, request.Role, cancellationToken, actorUserId);
     }
 
     public Task<StaffAdministrationResult<StaffAccountDto>> SetActiveAsync(
         string userId,
         bool? isActive,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? actorUserId = null)
     {
         if (string.IsNullOrWhiteSpace(userId) || isActive is null)
         {
@@ -54,7 +57,7 @@ public sealed class StaffAdministrationService(IStaffAccountStore store) : IStaf
                 StaffAdministrationResult<StaffAccountDto>.Invalid("User identifier and active state are required."));
         }
 
-        return store.SetActiveAsync(userId, isActive.Value, cancellationToken);
+        return store.SetActiveAsync(userId, isActive.Value, cancellationToken, actorUserId);
     }
 
     private static bool IsAllowedStaffRole(string role) =>
