@@ -20,6 +20,8 @@ public sealed class Case
 
     public DateTime? SubmittedAt { get; set; }
 
+    public Guid? CurrentSubmissionCycleId { get; set; }
+
     public DateTime? VerifiedAt { get; set; }
 
     public int PausedDays { get; set; }

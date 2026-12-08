@@ -6,8 +6,11 @@ import { FormField } from '../../components/FormField'
 import { LoadingIndicator } from '../../components/LoadingIndicator'
 import { SelectField } from '../../components/SelectField'
 import { getApiErrorMessage } from '../../services/errors'
-import { createNeed, listNeeds, recordPartialAssistance } from '../../services/needService'
-import type { SpecificNeed } from '../../types/needs'
+import { createNeed, listNeeds, listNeedsForReview, recordPartialAssistance } from '../../services/needService'
+import type { ReviewerNeed, SpecificNeed } from '../../types/needs'
+
+// The reviewer view has no price, funded amount or funding status (FR-ROLE-8).
+type NeedView = SpecificNeed | ReviewerNeed
 
 const statusLabels: Record<string, string> = {
   Open: 'مفتوح',
@@ -27,7 +30,7 @@ function PartialAssistanceForm({
   canEdit,
   onSaved,
 }: {
-  need: SpecificNeed
+  need: ReviewerNeed
   canEdit: boolean
   onSaved: () => Promise<void>
 }) {
@@ -104,7 +107,7 @@ function PartialAssistanceForm({
 }
 
 export function NeedsSection({ caseId, mode, caseStatus }: NeedsSectionProps) {
-  const [needs, setNeeds] = useState<SpecificNeed[]>([])
+  const [needs, setNeeds] = useState<NeedView[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [description, setDescription] = useState('')
@@ -118,14 +121,14 @@ export function NeedsSection({ caseId, mode, caseStatus }: NeedsSectionProps) {
 
   const load = useCallback(async () => {
     try {
-      setNeeds(await listNeeds(caseId))
+      setNeeds(mode === 'reviewer' ? await listNeedsForReview(caseId) : await listNeeds(caseId))
       setLoadError('')
     } catch (reason: unknown) {
       setLoadError(getApiErrorMessage(reason, 'تعذر تحميل الاحتياجات.'))
     } finally {
       setIsLoading(false)
     }
-  }, [caseId])
+  }, [caseId, mode])
 
   useEffect(() => {
     void load()
@@ -196,12 +199,18 @@ export function NeedsSection({ caseId, mode, caseStatus }: NeedsSectionProps) {
             <li className="item-list__item" key={need.id}>
               <div className="item-list__meta">
                 <strong>{need.description}</strong>
-                <span className="chip">{statusLabels[need.status] ?? need.status}</span>
+                {'status' in need && (
+                  <span className="chip">{statusLabels[need.status] ?? need.status}</span>
+                )}
               </div>
               <div className="item-list__meta">
                 <span>التصنيف: {need.category}</span>
-                <span>السعر التقديري: {need.estimatedPrice.toLocaleString('ar-EG')}</span>
-                <span>الممول: {need.fundedAmount.toLocaleString('ar-EG')}</span>
+                {'estimatedPrice' in need && (
+                  <>
+                    <span>السعر التقديري: {need.estimatedPrice.toLocaleString('ar-EG')}</span>
+                    <span>الممول: {need.fundedAmount.toLocaleString('ar-EG')}</span>
+                  </>
+                )}
               </div>
               {mode === 'reviewer' && (
                 <PartialAssistanceForm need={need} canEdit={isPendingReview} onSaved={load} />

@@ -70,6 +70,24 @@ internal sealed class FakePayoutRepository : IPayoutRepository
         return Task.CompletedTask;
     }
 
+    public List<PayoutAllocationSource> AllocationSources { get; } = [];
+
+    public List<AllocationConsumption> Consumptions { get; } = [];
+
+    public Task<IReadOnlyList<PayoutAllocationSource>> GetAllocationSourcesAsync(
+        Guid payoutId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PayoutAllocationSource>>(
+            AllocationSources.Where(source => source.PayoutId == payoutId).ToList());
+
+    public Task AddAllocationConsumptionsAsync(
+        IReadOnlyCollection<AllocationConsumption> consumptions,
+        CancellationToken cancellationToken = default)
+    {
+        Consumptions.AddRange(consumptions);
+        return Task.CompletedTask;
+    }
+
     public Task AddLedgerEntryAsync(LedgerEntry entry, CancellationToken cancellationToken = default)
     {
         Ledger.Add(entry);

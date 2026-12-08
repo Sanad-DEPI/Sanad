@@ -79,7 +79,7 @@ public sealed class AllocationsEndpointTests(SanadWebApplicationFactory factory)
     [Fact]
     public async Task Run_AllocatesDonationToTheNeed_AndMarksItFunded()
     {
-        await SeedSucceededDonationAsync(2000m, 100m);
+        await SeedSucceededDonationAsync(2000m, 100m, DonationCategoryNames.Education);
         var caseId = await SeedEligibleCaseAsync();
         var needId = await SeedNeedAsync(caseId, 300m, partialAllowed: false);
         var manager = await TokenAsync(AppRoles.Manager);
@@ -106,7 +106,7 @@ public sealed class AllocationsEndpointTests(SanadWebApplicationFactory factory)
     [Fact]
     public async Task Run_NeverAuthorizesOrExecutesAPayout()
     {
-        await SeedSucceededDonationAsync(1500m, 0m);
+        await SeedSucceededDonationAsync(1500m, 0m, DonationCategoryNames.Education);
         var caseId = await SeedEligibleCaseAsync();
         await SeedNeedAsync(caseId, 200m, partialAllowed: false);
         var manager = await TokenAsync(AppRoles.Manager);
@@ -121,7 +121,7 @@ public sealed class AllocationsEndpointTests(SanadWebApplicationFactory factory)
     [Fact]
     public async Task Run_SkipsTheNeedOfACaseWithoutAScore()
     {
-        await SeedSucceededDonationAsync(1500m, 0m);
+        await SeedSucceededDonationAsync(1500m, 0m, DonationCategoryNames.Education);
         var caseId = await SeedEligibleCaseAsync(scored: false);
         var needId = await SeedNeedAsync(caseId, 200m, partialAllowed: true);
         var manager = await TokenAsync(AppRoles.Manager);
@@ -136,7 +136,7 @@ public sealed class AllocationsEndpointTests(SanadWebApplicationFactory factory)
     [Fact]
     public async Task Run_DoesNotPartiallyFundANeedThatRequiresFullFunding()
     {
-        await SeedSucceededDonationAsync(500m, 0m);
+        await SeedSucceededDonationAsync(500m, 0m, DonationCategoryNames.Education);
         var caseId = await SeedEligibleCaseAsync();
         var needId = await SeedNeedAsync(caseId, 50_000_000m, partialAllowed: false);
         var manager = await TokenAsync(AppRoles.Manager);
@@ -153,7 +153,7 @@ public sealed class AllocationsEndpointTests(SanadWebApplicationFactory factory)
     [Fact]
     public async Task Allocations_AreListedForTheManager()
     {
-        await SeedSucceededDonationAsync(2000m, 0m);
+        await SeedSucceededDonationAsync(2000m, 0m, DonationCategoryNames.Education);
         var caseId = await SeedEligibleCaseAsync();
         await SeedNeedAsync(caseId, 250m, partialAllowed: false);
         var manager = await TokenAsync(AppRoles.Manager);
@@ -217,11 +217,14 @@ public sealed class AllocationsEndpointTests(SanadWebApplicationFactory factory)
         return await Client.SendAsync(request);
     }
 
-    private async Task<Guid> SeedSucceededDonationAsync(decimal amount, decimal fee)
+    private async Task<Guid> SeedSucceededDonationAsync(
+        decimal amount,
+        decimal fee,
+        string categoryName = DonationCategoryNames.General)
     {
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var category = DonationCategory.Create(DonationCategoryNames.General);
+        var category = DonationCategory.Create(categoryName);
         var donation = Donation.Create(Guid.NewGuid(), category.Id, amount, fee, "EGP", DateTime.UtcNow);
 
         db.DonationCategories.Add(category);

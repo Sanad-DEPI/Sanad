@@ -8,6 +8,7 @@ export const AppRoles = {
   FieldOfficer: 'FieldOfficer',
   PayoutAuditor: 'PayoutAuditor',
   Treasurer: 'Treasurer',
+  Auditor: 'Auditor',
 } as const
 
 export type AppRole = (typeof AppRoles)[keyof typeof AppRoles]

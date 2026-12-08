@@ -12,6 +12,12 @@ public sealed class CaseApproval
 
     public Case? Case { get; set; }
 
+    public Guid? SubmissionCycleId { get; set; }
+
+    public Guid? ScoreResultId { get; set; }
+
+    public string? EligibilityRecommendation { get; set; }
+
     public required string ActorId { get; set; }
 
     public required string Step { get; set; }

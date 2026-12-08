@@ -379,7 +379,7 @@ public class PayoutServiceTests
     }
 
     [Fact]
-    public async Task FailedCaseClosure_DoesNotUndoTheExecution()
+    public async Task FailedCaseClosure_CanBeRetriedWithoutExecutingPayoutAgain()
     {
         SeedFunds(5000m);
         _caseControl.CloseSucceeds = false;
@@ -390,6 +390,20 @@ public class PayoutServiceTests
         Assert.True(executed.Succeeded);
         Assert.Equal("Executed", executed.Data!.Status);
         Assert.Contains("could not be closed", executed.Message!);
+        Assert.Single(_payouts.Ledger.Where(entry => entry.EntryType == LedgerEntryType.Payout));
+
+        _caseControl.CloseSucceeds = true;
+        var retry = await _service.ExecuteAsync(
+            audited.Id,
+            Treasurer,
+            new ExecutePayoutRequest { Reference = "TRX-X" });
+
+        Assert.True(retry.Succeeded);
+        Assert.Null(retry.Message);
+        Assert.Equal(PayoutStatus.Executed, _payouts.Payouts.Single().Status);
+        Assert.Equal(3, _payouts.Payouts.Single().Approvals.Count);
+        Assert.Single(_payouts.Ledger.Where(entry => entry.EntryType == LedgerEntryType.Payout));
+        Assert.Equal(2, _caseControl.Closed.Count);
     }
 
     [Fact]

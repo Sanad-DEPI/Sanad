@@ -48,8 +48,13 @@ public sealed class FakeDocumentRepository : IDocumentRepository
     public Task<IReadOnlyList<Document>> ListByCaseAsync(Guid caseId, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Document>>(_items.Where(d => d.CaseId == caseId).ToList());
 
-    public Task<int> CountActiveByCaseAsync(Guid caseId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(_items.Count(d => d.CaseId == caseId));
+    public Task<int> CountCurrentByCaseAsync(Guid caseId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_items.Count(d =>
+            d.CaseId == caseId &&
+            !_items.Any(replacement => replacement.ReplacesDocumentId == d.Id)));
+
+    public Task<bool> IsFamilyMemberInCaseAsync(Guid caseId, Guid familyMemberId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(true);
 
     public Task AddAsync(Document document, CancellationToken cancellationToken = default)
     {

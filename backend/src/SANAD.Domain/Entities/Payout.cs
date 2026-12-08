@@ -43,7 +43,20 @@ public class Payout
     /// </summary>
     public Guid ConcurrencyStamp { get; set; }
 
+    /// <summary>
+    /// True when the transfer was executed but the follow-up step (closing the case after the
+    /// final payout) failed. The payout stays Executed and must never be executed again; the
+    /// Manager resolves the case state through the reconciliation action instead.
+    /// </summary>
+    public bool RequiresReconciliation { get; set; }
+
+    public string? ReconciliationReason { get; set; }
+
+    public DateTime? ReconciliationRequiredAt { get; set; }
+
     public ICollection<PayoutApproval> Approvals { get; set; } = new List<PayoutApproval>();
+
+    public ICollection<PayoutAllocationSource> AllocationSources { get; set; } = new List<PayoutAllocationSource>();
 
     public static Payout Create(Guid caseId, decimal amount, PayoutMethod method, DateTime now, bool isFinal = false)
     {
@@ -150,6 +163,39 @@ public class Payout
         RequireStatus(PayoutStatus.Failed, "retried");
         EnsureNoOtherStep(actorId, PayoutApprovalStep.TreasurerExecute);
         Status = PayoutStatus.AuditApproved;
+        Touch();
+    }
+
+    public void CancelForCaseWithdrawal()
+    {
+        if (Status is PayoutStatus.Executed or PayoutStatus.Cancelled)
+        {
+            return;
+        }
+
+        Status = PayoutStatus.Cancelled;
+        AllocationSources.Clear();
+        Touch();
+    }
+
+    public void MarkReconciliationRequired(string reason, DateTime now)
+    {
+        RequiresReconciliation = true;
+        ReconciliationReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        ReconciliationRequiredAt = now;
+        Touch();
+    }
+
+    public void ClearReconciliation()
+    {
+        if (!RequiresReconciliation)
+        {
+            return;
+        }
+
+        RequiresReconciliation = false;
+        ReconciliationReason = null;
+        ReconciliationRequiredAt = null;
         Touch();
     }
 

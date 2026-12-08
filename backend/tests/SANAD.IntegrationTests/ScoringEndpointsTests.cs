@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using SANAD.Domain.Constants;
 
 namespace SANAD.IntegrationTests;
@@ -12,7 +13,10 @@ public sealed class ScoringEndpointsTests(SanadWebApplicationFactory factory)
 
     private static HttpRequestMessage PostWithToken(string url, string token)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, url);
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(new { reason = "Manual verification" })
+        };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return request;
     }

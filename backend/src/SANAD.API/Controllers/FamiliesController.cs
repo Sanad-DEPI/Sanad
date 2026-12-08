@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SANAD.API.Authorization;
 using SANAD.Application.Common;
+using SANAD.Application.Features.Audit;
 using SANAD.Application.Features.Families;
 using SANAD.Domain.Constants;
 
@@ -10,7 +11,7 @@ namespace SANAD.API.Controllers;
 
 [ApiController]
 [Route("api/families")]
-public sealed class FamiliesController(IFamilyService familyService) : ControllerBase
+public sealed class FamiliesController(IFamilyService familyService, IAuditTrail auditTrail) : ControllerBase
 {
     /// <summary>
     /// Gets the family profile belonging to the authenticated Beneficiary.
@@ -130,6 +131,18 @@ public sealed class FamiliesController(IFamilyService familyService) : Controlle
             return NotFound(result);
         }
 
+        if (isStaff)
+        {
+            // Sensitive read: staff identity-profile access is audited even though nothing changed.
+            await auditTrail.RecordAsync(
+                userId,
+                AuditActions.FamilyIdentityViewed,
+                AuditEntityNames.Family,
+                id.ToString(),
+                User.IsInRole(AppRoles.Manager) ? AppRoles.Manager : AppRoles.DocumentReviewer,
+                cancellationToken);
+        }
+
         return Ok(result);
     }
 
@@ -189,6 +202,11 @@ public sealed class FamiliesController(IFamilyService familyService) : Controlle
                 : BadRequest(result);
         }
 
+        // FR-CASE-12 / DR-24: the actor, family id, time, and action are audited. The deactivation
+        // reason stays in the family record and is deliberately not copied into the audit values.
+        await auditTrail.RecordAsync(
+            userId, AuditActions.FamilyDeactivated, AuditEntityNames.Family, id.ToString(), "Deactivated", cancellationToken);
+
         return Ok(result);
     }
 
@@ -219,6 +237,9 @@ public sealed class FamiliesController(IFamilyService familyService) : Controlle
                 ? NotFound(result)
                 : BadRequest(result);
         }
+
+        await auditTrail.RecordAsync(
+            userId, AuditActions.FamilyReactivated, AuditEntityNames.Family, id.ToString(), "Reactivated", cancellationToken);
 
         return Ok(result);
     }

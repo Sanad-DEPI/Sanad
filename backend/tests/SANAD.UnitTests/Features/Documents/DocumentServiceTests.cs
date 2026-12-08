@@ -41,6 +41,52 @@ public class DocumentServiceTests
     }
 
     [Fact]
+    public async Task Upload_IdProofRequiresAValidFamilyMemberLink()
+    {
+        var result = await _service.UploadAsync(_caseId, "u1", Beneficiary, DocumentType.Id, "id.pdf", Pdf());
+
+        Assert.False(result.Succeeded);
+        Assert.Empty(_documents.Items);
+        Assert.Equal(0, _storage.SavedCount);
+    }
+
+    [Fact]
+    public async Task Upload_RejectedDocumentReplacementPreservesHistoryAndCurrentCount()
+    {
+        var rejectedId = await SeedDocumentAsync(DocumentStatus.Rejected);
+        var rejected = _documents.Items.Single();
+        rejected.Type = DocumentType.Income;
+
+        var result = await _service.UploadAsync(
+            _caseId,
+            "u1",
+            Beneficiary,
+            DocumentType.Income,
+            "income.pdf",
+            Pdf(),
+            replacesDocumentId: rejectedId);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(rejectedId, result.Data!.ReplacesDocumentId);
+        Assert.Equal(2, _documents.Items.Count);
+        Assert.Equal(1, await _documents.CountCurrentByCaseAsync(_caseId));
+        Assert.Equal(1, _storage.SavedCount);
+    }
+
+    [Fact]
+    public async Task Upload_RejectedDocumentCannotBeReplacedWithoutExplicitSelection()
+    {
+        await SeedDocumentAsync(DocumentStatus.Rejected);
+        _documents.Items.Single().Type = DocumentType.Income;
+
+        var result = await _service.UploadAsync(_caseId, "u1", Beneficiary, DocumentType.Income, "income.pdf", Pdf());
+
+        Assert.False(result.Succeeded);
+        Assert.Single(_documents.Items);
+        Assert.Equal(0, _storage.SavedCount);
+    }
+
+    [Fact]
     public async Task Upload_NonBeneficiary_IsRejected()
     {
         var result = await _service.UploadAsync(_caseId, "u1", Reviewer, DocumentType.Income, "a.pdf", Pdf());

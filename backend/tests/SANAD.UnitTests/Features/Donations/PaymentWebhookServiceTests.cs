@@ -160,6 +160,9 @@ public class PaymentWebhookServiceTests
         var outcome = await service.HandleAsync("{\"id\":2}", parameters);
 
         Assert.Equal(WebhookOutcome.Duplicate, outcome);
-        Assert.Equal(saves, store.SaveCount);
+        // The distinct payload is recorded for idempotency, but it changes no donation state, so
+        // exactly one save (the event row) is added and the donation stays Failed.
+        Assert.Equal(saves + 1, store.SaveCount);
+        Assert.Equal(DonationStatus.Failed, donation.Status);
     }
 }

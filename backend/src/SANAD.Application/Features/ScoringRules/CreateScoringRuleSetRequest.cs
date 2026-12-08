@@ -5,7 +5,7 @@ namespace SANAD.Application.Features.ScoringRules;
 /// <summary>
 /// Request to save a new scoring rule set. Each save creates a new version (requirements FR-SC-8).
 /// </summary>
-public sealed class CreateScoringRuleSetRequest
+public class CreateScoringRuleSetRequest
 {
     [Range(0d, 1d)]
     public decimal WeightFinancial { get; init; }
@@ -30,6 +30,9 @@ public sealed class CreateScoringRuleSetRequest
     /// <summary>Days after which the waiting boost stops growing (Dmax).</summary>
     [Range(1, int.MaxValue)]
     public int WaitMaxDays { get; init; }
+
+    [Range(0d, 100d)]
+    public decimal BaseScoreThreshold { get; init; } = 50m;
 
     /// <summary>Point tables as a JSON object.</summary>
     [Required]

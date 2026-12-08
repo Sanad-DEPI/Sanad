@@ -27,6 +27,21 @@ public sealed class PartialAssistanceRequest
     public string Reason { get; init; } = string.Empty;
 }
 
+/// <summary>
+/// Need as returned to the Document Reviewer. Requirements FR-ROLE-8 and Section 4.3 forbid
+/// needs-assessment, financial, allocation and payout data for this role, so this view has no
+/// estimated price, funded amount or funding status. The exact remaining field set is
+/// UNRESOLVED — REQUIRES DECISION.
+/// </summary>
+public sealed record ReviewerSpecificNeedDto(
+    Guid Id,
+    Guid CaseId,
+    string Description,
+    string Category,
+    bool? PartialAssistanceSuitable,
+    string? PartialAssistanceReason,
+    DateTime CreatedAt);
+
 /// <summary>Need as returned to callers. Contains no identity data.</summary>
 public sealed record SpecificNeedDto(
     Guid Id,

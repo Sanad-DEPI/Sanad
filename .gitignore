@@ -72,6 +72,9 @@ appsettings.*.local.json
 localdb/
 .local/
 
+# Local document upload storage (runtime files, not source)
+sanad-files/
+
 # Logs and temporary files
 logs/
 *.log

@@ -10,6 +10,8 @@ public sealed class Document
 {
     public Guid Id { get; set; }
     public Guid CaseId { get; set; }
+    public Guid? FamilyMemberId { get; set; }
+    public Guid? ReplacesDocumentId { get; set; }
 
     /// <summary>ID, BirthCert, Income, Medical, or Housing (values from the approved ERD).</summary>
     public string Type { get; set; } = string.Empty;

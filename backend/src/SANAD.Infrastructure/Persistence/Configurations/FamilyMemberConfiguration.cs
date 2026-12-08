@@ -28,15 +28,23 @@ public sealed class FamilyMemberConfiguration : IEntityTypeConfiguration<FamilyM
             .HasMaxLength(500);
 
         builder.Property(m => m.NationalIdEnc)
-            .IsRequired()
+            .IsRequired(false)
             .HasMaxLength(500);
 
         builder.Property(m => m.NationalIdHash)
-            .IsRequired()
+            .IsRequired(false)
             .HasMaxLength(128);
 
         builder.HasIndex(m => m.NationalIdHash)
-            .IsUnique();
+            .IsUnique()
+            .HasFilter("[NationalIdHash] IS NOT NULL");
+
+        builder.Property(m => m.IsHouseholdHead)
+            .IsRequired()
+            .HasDefaultValue(false);
+        builder.HasIndex(m => m.FamilyId)
+            .IsUnique()
+            .HasFilter("[IsHouseholdHead] = 1");
 
         builder.Property(m => m.BirthDate)
             .IsRequired();

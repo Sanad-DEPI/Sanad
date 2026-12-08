@@ -6,7 +6,7 @@ public class AllocationPlannerTests
 {
     private static readonly DateTime Day1 = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    private static UnallocatedDonation Donation(decimal remaining, string category = "General", int daysAfter = 0) =>
+    private static UnallocatedDonation Donation(decimal remaining, string category = "Education", int daysAfter = 0) =>
         new(Guid.NewGuid(), category, remaining, Day1.AddDays(daysAfter));
 
     private static PrioritizedNeed Need(
@@ -118,11 +118,32 @@ public class AllocationPlannerTests
     }
 
     [Fact]
-    public void GeneralDonation_CanFundAnyCategory()
+    public void GeneralDonation_CannotFundSpecificNeeds()
     {
         var plan = AllocationPlanner.Plan([Donation(1000m, "General")], [Need(200m, 50m, "Housing")]);
 
-        Assert.Equal(1, plan.Count);
+        Assert.Empty(plan);
+    }
+
+    [Fact]
+    public void GeneralDonations_FundRequestedPayoutsByPriorityAndDonationFifo()
+    {
+        var old = Donation(250m, "General", daysAfter: 0);
+        var newer = Donation(250m, "General", daysAfter: 1);
+        var low = new PrioritizedPayoutFunding(
+            new PayoutFundingRequest(Guid.NewGuid(), Guid.NewGuid(), 300m, Day1),
+            20m);
+        var high = new PrioritizedPayoutFunding(
+            new PayoutFundingRequest(Guid.NewGuid(), Guid.NewGuid(), 200m, Day1.AddDays(1)),
+            90m);
+
+        var plan = AllocationPlanner.PlanGeneralPayouts([newer, old], [low, high]);
+
+        Assert.Equal(3, plan.Count);
+        Assert.Equal(high.Payout.PayoutId, plan[0].PayoutId);
+        Assert.Equal(old.DonationId, plan[0].DonationId);
+        Assert.Equal(low.Payout.PayoutId, plan[1].PayoutId);
+        Assert.Equal(300m, plan.Where(item => item.PayoutId == low.Payout.PayoutId).Sum(item => item.Amount));
     }
 
     [Fact]
@@ -135,6 +156,26 @@ public class AllocationPlannerTests
         var plan = AllocationPlanner.Plan([donation], [newer, older]);
 
         Assert.Equal(older.Need.NeedId, plan.Single().NeedId);
+    }
+
+    /// <summary>
+    /// Equal priority and equal creation time fall back to the need id, so two runs over the same
+    /// data always produce the same order.
+    /// </summary>
+    [Fact]
+    public void IdenticalPriorityAndCreatedAt_UsesTheNeedIdAsTheStableTieBreak()
+    {
+        var donation = Donation(100m);
+        var lowerId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var higherId = Guid.Parse("99999999-9999-9999-9999-999999999999");
+        var first = new PrioritizedNeed(
+            new OpenNeed(higherId, Guid.NewGuid(), "Education", 100m, false, Day1), 60m);
+        var second = new PrioritizedNeed(
+            new OpenNeed(lowerId, Guid.NewGuid(), "Education", 100m, false, Day1), 60m);
+
+        var plan = AllocationPlanner.Plan([donation], [first, second]);
+
+        Assert.Equal(lowerId, plan.Single().NeedId);
     }
 
     [Fact]

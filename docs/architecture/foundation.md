@@ -65,7 +65,7 @@ approved and remains a localization decision requiring stakeholder approval.
 
 ## Data
 
-SQL Server is the only application database. `InitialIdentity` creates ASP.NET Core Identity tables. Integration tests replace the SQL Server provider with EF Core InMemory via `WebApplicationFactory`; the production composition is unchanged.
+SQL Server is the only application database. Migrations create the schema. Endpoint integration tests replace the SQL Server provider with EF Core InMemory via `WebApplicationFactory`; the production composition is unchanged. A separate relational test class applies the real migrations to an isolated, GUID-named LocalDB database and verifies filtered unique indexes, check constraints, and transaction rollback, then deletes only that database.
 
 Future business modules remain in this same application and database. Their
 ERD-verified ownership, shared references, Identity mapping, migration

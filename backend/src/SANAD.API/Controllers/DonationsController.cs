@@ -2,15 +2,28 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SANAD.Application.Common;
+using SANAD.Application.Features.Audit;
 using SANAD.Application.Features.Donations;
 using SANAD.Domain.Constants;
 
 namespace SANAD.API.Controllers;
 
+/// <summary>
+/// Donation checkout, donor history, guest giving and receipts.
+/// A donor never selects a beneficiary case. Guest donations create no Donor account and no
+/// donation category (FR-PAY-5, FR-ROLE-13) and are limited to the general fund.
+/// </summary>
 [ApiController]
 [Route("api/donations")]
-public sealed class DonationsController(IDonationService donationService) : ControllerBase
+public sealed class DonationsController(
+    IDonationService donationService,
+    IAuditTrail auditTrail) : ControllerBase
 {
+    /// <summary>
+    /// Starts a checkout for a signed-in donor. The donation is Pending; the gateway webhook
+    /// confirms or fails it. Amount is limited by the configured donation limits and the category
+    /// must be active. The response contains the hosted-checkout URL and the pending expiry.
+    /// </summary>
     [HttpPost]
     [Authorize(Roles = AppRoles.Donor)]
     [ProducesResponseType(typeof(ApiResponse<CreateDonationResponse>), StatusCodes.Status201Created)]
@@ -27,9 +40,39 @@ public sealed class DonationsController(IDonationService donationService) : Cont
         }
 
         var result = await donationService.CreateAsync(userId, request, cancellationToken);
+        if (result.Succeeded && result.Value is not null)
+        {
+            await auditTrail.RecordAsync(
+                userId,
+                AuditActions.DonationCreated,
+                AuditEntityNames.Donation,
+                result.Value.DonationId.ToString(),
+                "Pending",
+                cancellationToken);
+        }
+
         return ToActionResult(result, StatusCodes.Status201Created);
     }
 
+    /// <summary>
+    /// Starts a general-fund checkout for a guest. No account is created and no category is
+    /// accepted. The response includes the one-time receipt token; keep it to read the guest
+    /// receipt after payment succeeds.
+    /// </summary>
+    [HttpPost("guest")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<GuestDonationResponse>), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> CreateGuestAsync(
+        [FromBody] CreateGuestDonationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await donationService.CreateGuestAsync(request, cancellationToken);
+        return ToActionResult(result, StatusCodes.Status201Created);
+    }
+
+    /// <summary>Lists the signed-in donor's own donations, newest first.</summary>
     [HttpGet("mine")]
     [Authorize(Roles = AppRoles.Donor)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<DonationDto>>), StatusCodes.Status200OK)]
@@ -47,6 +90,51 @@ public sealed class DonationsController(IDonationService donationService) : Cont
         return Ok(ApiResponse<IReadOnlyList<DonationDto>>.Ok(donations));
     }
 
+    /// <summary>
+    /// Returns the receipt of one successful donation owned by the signed-in donor. Another
+    /// donor's donation returns 404. A pending or failed donation returns 409.
+    /// </summary>
+    [HttpGet("{id:guid}/receipt")]
+    [Authorize(Roles = AppRoles.Donor)]
+    [ProducesResponseType(typeof(ApiResponse<DonationReceiptDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GetReceiptAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized(ApiResponse<DonationReceiptDto>.Fail("Token has no user identifier."));
+        }
+
+        var result = await donationService.GetReceiptAsync(id, userId, cancellationToken);
+        return ToActionResult(result, StatusCodes.Status200OK);
+    }
+
+    /// <summary>
+    /// Returns one guest receipt when the request includes the token issued at guest checkout.
+    /// A missing or wrong token and an unknown donation both return 404.
+    /// </summary>
+    [HttpGet("guest/{id:guid}/receipt")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<DonationReceiptDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GetGuestReceiptAsync(
+        Guid id,
+        [FromQuery] string? token,
+        CancellationToken cancellationToken)
+    {
+        var result = await donationService.GetGuestReceiptAsync(id, token ?? string.Empty, cancellationToken);
+        return ToActionResult(result, StatusCodes.Status200OK);
+    }
+
+    /// <summary>
+    /// Manager and Treasurer view of donations. Results are paged; page is 1-based and pageSize is
+    /// clamped to 1..100.
+    /// </summary>
     [HttpGet]
     [Authorize(Roles = AppRoles.Manager + "," + AppRoles.Treasurer)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<DonationDto>>), StatusCodes.Status200OK)]
@@ -71,7 +159,57 @@ public sealed class DonationsController(IDonationService donationService) : Cont
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> RefundAsync(Guid id, CancellationToken cancellationToken)
     {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized(ApiResponse<DonationDto>.Fail("Token has no user identifier."));
+        }
+
         var result = await donationService.RefundAsync(id, cancellationToken);
+        if (result.Succeeded)
+        {
+            await auditTrail.RecordAsync(
+                userId,
+                AuditActions.DonationRefundRequested,
+                AuditEntityNames.Donation,
+                id.ToString(),
+                "RefundRequested",
+                cancellationToken);
+        }
+
+        return ToActionResult(result, StatusCodes.Status200OK);
+    }
+
+    [HttpPost("{id:guid}/refund/resolve")]
+    [Authorize(Roles = AppRoles.Manager + "," + AppRoles.Treasurer)]
+    [ProducesResponseType(typeof(ApiResponse<DonationDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<DonationDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<DonationDto>), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse<DonationDto>), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiResponse<DonationDto>), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> ResolveRefundAsync(
+        Guid id,
+        [FromBody] ResolveDonationRefundRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized(ApiResponse<DonationDto>.Fail("Token has no user identifier."));
+        }
+
+        var result = await donationService.ResolveRefundAsync(id, userId, request, cancellationToken);
+        if (result.Succeeded)
+        {
+            await auditTrail.RecordAsync(
+                userId,
+                AuditActions.DonationRefundResolved,
+                AuditEntityNames.Donation,
+                id.ToString(),
+                "RefundResolved",
+                cancellationToken);
+        }
+
         return ToActionResult(result, StatusCodes.Status200OK);
     }
 

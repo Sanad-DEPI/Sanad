@@ -13,6 +13,9 @@ public sealed record PayoutDto(
     bool IsFinal,
     DateTime CreatedAt,
     DateTime? ExecutedAt,
+    bool RequiresReconciliation,
+    string? ReconciliationReason,
+    DateTime? ReconciliationRequiredAt,
     IReadOnlyList<PayoutApprovalDto> Approvals);
 
 public sealed record PayoutApprovalDto(

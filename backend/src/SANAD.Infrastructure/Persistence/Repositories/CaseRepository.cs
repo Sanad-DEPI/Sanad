@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SANAD.Application.Features.Cases;
 using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
+using SANAD.Domain.Exceptions;
 
 namespace SANAD.Infrastructure.Persistence.Repositories;
 
@@ -90,8 +91,21 @@ public sealed class CaseRepository(AppDbContext context) : ICaseRepository
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (IsActiveCaseConflict(exception))
+        {
+            throw new ActiveCaseExistsException();
+        }
     }
+
+    // SQL Server duplicate-key errors against the filtered active-case index.
+    private static bool IsActiveCaseConflict(DbUpdateException exception) =>
+        exception.InnerException is Microsoft.Data.SqlClient.SqlException sql &&
+        sql.Number is 2601 or 2627 &&
+        sql.Message.Contains("IX_Cases_FamilyId_ActiveUnique", StringComparison.Ordinal);
 
     private IQueryable<Case> BuildQuery(bool includeDetails)
     {

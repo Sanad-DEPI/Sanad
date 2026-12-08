@@ -58,8 +58,9 @@ public sealed class FamilyRepository(AppDbContext context) : IFamilyRepository
     public async Task<IReadOnlyList<Family>> GetAllActiveAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         // Global query filter already restricts to !IsDeleted rows.
-        // Members are excluded here; callers use GetByIdAsync for details.
+        // Members are included so service can return an accurate member count without exposing PII.
         return await context.Families
+            .Include(f => f.Members)
             .OrderByDescending(f => f.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)

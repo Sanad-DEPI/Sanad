@@ -9,7 +9,8 @@ namespace SANAD.Application.Features.Documents;
 public interface IDocumentService
 {
     Task<ApiResponse<DocumentDto>> UploadAsync(Guid caseId, string userId, IReadOnlyCollection<string> roles,
-        string type, string fileName, Stream content, CancellationToken cancellationToken = default);
+        string type, string fileName, Stream content, Guid? familyMemberId = null, Guid? replacesDocumentId = null,
+        CancellationToken cancellationToken = default);
 
     Task<ApiResponse<IReadOnlyList<DocumentDto>>> ListAsync(Guid caseId, string userId, IReadOnlyCollection<string> roles,
         CancellationToken cancellationToken = default);
@@ -41,7 +42,8 @@ public sealed class DocumentService(
 
     public async Task<ApiResponse<DocumentDto>> UploadAsync(
         Guid caseId, string userId, IReadOnlyCollection<string> roles,
-        string type, string fileName, Stream content, CancellationToken cancellationToken = default)
+        string type, string fileName, Stream content, Guid? familyMemberId = null, Guid? replacesDocumentId = null,
+        CancellationToken cancellationToken = default)
     {
         if (!roles.Contains(AppRoles.Beneficiary))
         {
@@ -72,7 +74,55 @@ public sealed class DocumentService(
             return ApiResponse<DocumentDto>.Fail("Documents can be uploaded only while the case is in Draft.");
         }
 
-        if (await documents.CountActiveByCaseAsync(caseId, cancellationToken) >= MaxActiveDocuments)
+        var requiresFamilyMember = type is DocumentType.Id or DocumentType.BirthCert;
+        if (requiresFamilyMember != familyMemberId.HasValue)
+        {
+            return ApiResponse<DocumentDto>.Fail(
+                requiresFamilyMember
+                    ? "ID and BirthCert documents must be linked to a family member."
+                    : "Income, Medical and Housing documents cannot be linked to a family member.");
+        }
+
+        if (familyMemberId.HasValue &&
+            !await documents.IsFamilyMemberInCaseAsync(caseId, familyMemberId.Value, cancellationToken))
+        {
+            return ApiResponse<DocumentDto>.Fail("The selected family member does not belong to this case.");
+        }
+
+        var caseDocuments = await documents.ListByCaseAsync(caseId, cancellationToken);
+        var currentDocuments = caseDocuments
+            .Where(document =>
+                document.Type == type &&
+                document.FamilyMemberId == familyMemberId)
+            .OrderByDescending(document => document.UploadedAt)
+            .ThenByDescending(document => document.Id)
+            .ToList();
+        var latest = currentDocuments.FirstOrDefault();
+
+        if (latest is null && replacesDocumentId.HasValue)
+        {
+            return ApiResponse<DocumentDto>.Fail("The document selected for replacement is not current.");
+        }
+
+        if (latest is not null &&
+            (!replacesDocumentId.HasValue ||
+             replacesDocumentId.Value != latest.Id ||
+             latest.Status != DocumentStatus.Rejected))
+        {
+            return ApiResponse<DocumentDto>.Fail(
+                latest.Status == DocumentStatus.Rejected
+                    ? "A rejected document must be explicitly selected for replacement."
+                    : "A document of this type already exists for the selected subject.");
+        }
+
+        if (replacesDocumentId.HasValue &&
+            caseDocuments.Any(document => document.ReplacesDocumentId == replacesDocumentId))
+        {
+            return ApiResponse<DocumentDto>.Fail("The selected document has already been replaced.");
+        }
+
+        if (!replacesDocumentId.HasValue &&
+            await documents.CountCurrentByCaseAsync(caseId, cancellationToken) >= MaxActiveDocuments)
         {
             return ApiResponse<DocumentDto>.Fail($"A case cannot have more than {MaxActiveDocuments} documents.");
         }
@@ -113,6 +163,8 @@ public sealed class DocumentService(
         {
             Id = Guid.NewGuid(),
             CaseId = caseId,
+            FamilyMemberId = familyMemberId,
+            ReplacesDocumentId = replacesDocumentId,
             Type = type,
             FilePath = path,
             FileHash = hash,
@@ -161,6 +213,13 @@ public sealed class DocumentService(
         if (document is null)
         {
             return ApiResponse<DocumentFileResult>.Fail("Document not found.");
+        }
+
+        // Decision 4: Manager may access case/document status through case endpoints only,
+        // not raw document file content.
+        if (roles.Contains(AppRoles.Manager))
+        {
+            return ApiResponse<DocumentFileResult>.Fail("Managers are not authorized to access raw document files.");
         }
 
         var access = await cases.GetCaseByIdAsync(document.CaseId, userId, roles, cancellationToken);
@@ -214,6 +273,17 @@ public sealed class DocumentService(
             return ApiResponse<DocumentDto>.Fail("This document was already reviewed.");
         }
 
+        var caseDocuments = await documents.ListByCaseAsync(document.CaseId, cancellationToken);
+        var latestDocument = caseDocuments
+            .Where(item => item.Type == document.Type && item.FamilyMemberId == document.FamilyMemberId)
+            .OrderByDescending(item => item.UploadedAt)
+            .ThenByDescending(item => item.Id)
+            .FirstOrDefault();
+        if (latestDocument?.Id != document.Id)
+        {
+            return ApiResponse<DocumentDto>.Fail("Only the latest document submission can be reviewed.");
+        }
+
         document.Status = newStatus;
         document.ReviewedById = reviewerId;
         document.ReviewedAt = timeProvider.GetUtcNow().UtcDateTime;
@@ -231,6 +301,6 @@ public sealed class DocumentService(
     };
 
     private static DocumentDto ToDto(Document d) =>
-        new(d.Id, d.CaseId, d.Type, d.Status, d.FileHash, d.UploadedById, d.UploadedAt,
+        new(d.Id, d.CaseId, d.FamilyMemberId, d.ReplacesDocumentId, d.Type, d.Status, d.FileHash, d.UploadedById, d.UploadedAt,
             d.ReviewedById, d.ReviewedAt, d.RejectionReason);
 }

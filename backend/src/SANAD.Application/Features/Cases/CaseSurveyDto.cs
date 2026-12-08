@@ -27,4 +27,10 @@ public sealed class CaseSurveyDto
     public int ChildrenInSchool { get; init; }
 
     public required string HomeCondition { get; init; }
+
+    public bool NeedsIncomeProof { get; init; }
+
+    public bool NeedsMedicalProof { get; init; }
+
+    public bool NeedsHousingProof { get; init; }
 }

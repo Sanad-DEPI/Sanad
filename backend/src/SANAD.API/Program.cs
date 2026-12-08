@@ -50,6 +50,15 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo { Title = "SANAD API", Version = "v1" });
+    options.OperationFilter<SANAD.API.Swagger.EndpointSummaryOperationFilter>();
+    options.OperationFilter<SANAD.API.Swagger.AuthorizationResponsesOperationFilter>();
+
+    // The controller XML comments document each endpoint in the generated API description.
+    var xmlDocumentation = Path.Combine(AppContext.BaseDirectory, "SANAD.API.xml");
+    if (File.Exists(xmlDocumentation))
+    {
+        options.IncludeXmlComments(xmlDocumentation);
+    }
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Name = "Authorization",
@@ -78,6 +87,7 @@ builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     options.UseSqlServer(connectionString);
     options.AddInterceptors(sp.GetRequiredService<AuditLogAppendOnlyInterceptor>());
 });
+builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AppDbContext>());
 
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
 {
@@ -139,6 +149,10 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         AuthorizationPolicies.CompletedBeneficiaryOnboarding,
         policy => policy.AddRequirements(new CompletedBeneficiaryOnboardingRequirement()));
+    // Audit log reads are approved for Manager and Auditor only. The Auditor gains nothing else.
+    options.AddPolicy(
+        AuthorizationPolicies.AuditLogAccess,
+        policy => policy.RequireRole(SANAD.Domain.Constants.AppRoles.AuditLogReaders));
 });
 builder.Services.AddScoped<IAuthorizationHandler, CompletedBeneficiaryOnboardingHandler>();
 
@@ -194,19 +208,22 @@ builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
 builder.Services.AddScoped<IPayoutService, PayoutService>();
 builder.Services.AddScoped<IAllocationRepository, AllocationRepository>();
 builder.Services.AddScoped<IAllocationService, AllocationService>();
+builder.Services.AddScoped<IAllocationReleaseService, AllocationReleaseService>();
 
 
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetRepository, SANAD.Infrastructure.Persistence.Repositories.ScoringRuleSetRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetService, SANAD.Application.Features.ScoringRules.ScoringRuleSetService>();
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
-builder.Services.AddModule5Core();
+builder.Services.AddHostedService<SANAD.Infrastructure.Services.ScoringRefreshWorker>();
+builder.Services.AddModule5Core(builder.Configuration);
 builder.Services.AddSingleton(
 builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
 builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
 builder.Services.AddScoped<IPayoutService, PayoutService>();
 builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentRepository, SANAD.Infrastructure.Persistence.Repositories.DocumentRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentService, SANAD.Application.Features.Documents.DocumentService>();
+builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentReadinessService, SANAD.Application.Features.Documents.DocumentReadinessService>();
 builder.Services.AddSingleton<SANAD.Application.Features.Documents.IFileStorage>(sp =>
     new SANAD.Infrastructure.Storage.LocalFileStorage(
         sp.GetRequiredService<IConfiguration>()["Storage:DocumentsRoot"]

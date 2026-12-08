@@ -46,7 +46,7 @@ public sealed class FamiliesEndpointTests(SanadWebApplicationFactory factory)
                 address = "القاهرة",
                 phone = "+201234567890",
                 governorate = "القاهرة",
-                members = new[]
+                members = new object[]
                 {
                     new
                     {
@@ -55,7 +55,28 @@ public sealed class FamiliesEndpointTests(SanadWebApplicationFactory factory)
                         birthDate = "1990-01-01",
                         gender = "أنثى",
                         relation = "رب الأسرة",
-                        isProvider = true
+                        isProvider = true,
+                        isHouseholdHead = true
+                    },
+                    new
+                    {
+                        fullName = "علي مريم",
+                        nationalId = (string?)null,
+                        birthDate = "2014-01-01",
+                        gender = "ذكر",
+                        relation = "ابن",
+                        isProvider = false,
+                        isHouseholdHead = false
+                    },
+                    new
+                    {
+                        fullName = "سارة مريم",
+                        nationalId = (string?)null,
+                        birthDate = "2016-01-01",
+                        gender = "أنثى",
+                        relation = "ابنة",
+                        isProvider = false,
+                        isHouseholdHead = false
                     }
                 }
             })
@@ -64,6 +85,10 @@ public sealed class FamiliesEndpointTests(SanadWebApplicationFactory factory)
 
         var onboardingResponse = await Client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Created, onboardingResponse.StatusCode);
+        var familyResponse = await ReadApiAsync<FamilyDto>(onboardingResponse);
+        Assert.NotNull(familyResponse.Data);
+        Assert.Equal(3, familyResponse.Data.Members.Count);
+        Assert.All(familyResponse.Data.Members.Skip(1), member => Assert.Null(member.NationalId));
 
         using (var scope = Factory.Services.CreateScope())
         {
@@ -411,7 +436,8 @@ public sealed class FamiliesEndpointTests(SanadWebApplicationFactory factory)
                         birthDate = "1990-01-01",
                         gender = "Male",
                         relation = "Head",
-                        isProvider = true
+                        isProvider = true,
+                        isHouseholdHead = true
                     }
                 }
             })
@@ -442,9 +468,10 @@ public sealed class FamiliesEndpointTests(SanadWebApplicationFactory factory)
 
     private static string NewNationalId()
     {
+        // A structurally valid ID: century 2, birth date 1990-01-01, random governorate/serial digits.
         var digits = Guid.NewGuid().ToString("N");
-        var suffix = string.Concat(digits.Take(13).Select(character => (char)('0' + (character % 10))));
-        return $"2{suffix}";
+        var suffix = string.Concat(digits.Take(7).Select(character => (char)('0' + (character % 10))));
+        return $"2900101{suffix}";
     }
 
     private sealed record CreatedFamily(Guid Id, string NationalId, string Email, string Password);

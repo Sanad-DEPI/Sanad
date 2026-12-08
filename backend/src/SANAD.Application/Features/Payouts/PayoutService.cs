@@ -1,5 +1,6 @@
 using SANAD.Application.Common;
 using SANAD.Application.Features.Cases;
+using SANAD.Application.Features.Module5;
 using SANAD.Application.Features.Scoring;
 using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
@@ -14,7 +15,8 @@ public sealed class PayoutService(
     ICaseService caseService,
     IScoreResultRepository scores,
     PayoutOptions options,
-    TimeProvider timeProvider) : IPayoutService
+    TimeProvider timeProvider,
+    IBusinessNotificationPublisher? notifications = null) : IPayoutService
 {
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 
@@ -171,6 +173,56 @@ public sealed class PayoutService(
         TransitionAsync(id, cancellationToken, payout =>
             payout.ReturnToManager(actorId, request.Comment, Now));
 
+    public async Task<ApiResponse<PayoutDto>> ReconcileClosureAsync(
+        Guid id,
+        string actorId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            return ApiResponse<PayoutDto>.Fail("User identifier is required.");
+        }
+
+        var payout = await payouts.GetByIdAsync(id, cancellationToken);
+        if (payout is null)
+        {
+            return ApiResponse<PayoutDto>.Fail("Payout not found.");
+        }
+
+        if (payout.Status != PayoutStatus.Executed || !payout.IsFinal)
+        {
+            return ApiResponse<PayoutDto>.Fail("Only an executed final payout needs closure reconciliation.");
+        }
+
+        if (!payout.RequiresReconciliation)
+        {
+            return ApiResponse<PayoutDto>.Ok(ToDto(payout));
+        }
+
+        // Only the closure step is retried. The executed transfer and its ledger entry are never
+        // repeated or reversed here.
+        var closed = await caseService.CloseAfterFinalPayoutAsync(payout.CaseId, actorId, cancellationToken);
+        payout = await payouts.GetByIdAsync(id, cancellationToken) ?? payout;
+
+        if (!closed.Succeeded)
+        {
+            payout.MarkReconciliationRequired(
+                closed.Message ?? "Closing the case after the final payout failed.",
+                Now);
+            await payouts.SaveChangesAsync(cancellationToken);
+            return new ApiResponse<PayoutDto>
+            {
+                Succeeded = false,
+                Data = ToDto(payout),
+                Message = closed.Message
+            };
+        }
+
+        payout.ClearReconciliation();
+        await payouts.SaveChangesAsync(cancellationToken);
+        return ApiResponse<PayoutDto>.Ok(ToDto(payout));
+    }
+
     public async Task<ApiResponse<PayoutDto>> ExecuteAsync(
         Guid id,
         string actorId,
@@ -185,22 +237,45 @@ public sealed class PayoutService(
                 () => ExecuteCoreAsync(id, actorId, request, cancellationToken),
                 cancellationToken);
 
-            if (!outcome.Succeeded || outcome.Data is not { IsFinal: true })
+            if (!outcome.Succeeded)
+            {
+                return outcome;
+            }
+
+            if (notifications is not null)
+            {
+                await notifications.PayoutExecutedAsync(outcome.Data!.Id, cancellationToken);
+            }
+
+            if (outcome.Data is not { IsFinal: true })
             {
                 return outcome;
             }
 
             // The final payout closes the case. The transfer already happened, so a failed close
-            // never undoes the execution; it is reported so the Manager can follow up.
+            // never undoes the execution; the payout is flagged for reconciliation instead and
+            // is never executed again.
             var closed = await caseService.CloseAfterFinalPayoutAsync(outcome.Data.CaseId, actorId, cancellationToken);
-            return closed.Succeeded
-                ? outcome
-                : new ApiResponse<PayoutDto>
-                {
-                    Succeeded = true,
-                    Data = outcome.Data,
-                    Message = $"Payout executed, but the case could not be closed: {closed.Message}"
-                };
+            if (closed.Succeeded)
+            {
+                return outcome;
+            }
+
+            var payout = await payouts.GetByIdAsync(outcome.Data.Id, cancellationToken);
+            if (payout is not null)
+            {
+                payout.MarkReconciliationRequired(
+                    closed.Message ?? "Closing the case after the final payout failed.",
+                    Now);
+                await payouts.SaveChangesAsync(cancellationToken);
+            }
+
+            return new ApiResponse<PayoutDto>
+            {
+                Succeeded = true,
+                Data = payout is null ? outcome.Data : ToDto(payout),
+                Message = $"Payout executed, but the case could not be closed: {closed.Message} Reconciliation is required."
+            };
         }
         catch (PayoutConcurrencyException exception)
         {
@@ -220,6 +295,11 @@ public sealed class PayoutService(
             return ApiResponse<PayoutDto>.Fail("Payout not found.");
         }
 
+        if (payout.Status == PayoutStatus.Executed && payout.IsFinal)
+        {
+            return ApiResponse<PayoutDto>.Ok(ToDto(payout));
+        }
+
         if (payout.Status == PayoutStatus.AuditApproved)
         {
             var balance = await payouts.GetAvailableBalanceAsync(cancellationToken);
@@ -233,6 +313,24 @@ public sealed class PayoutService(
         {
             var approval = payout.Execute(actorId, request.Reference, Now);
             await payouts.AddApprovalAsync(approval, cancellationToken);
+
+            // A successful transfer consumes the allocation amounts that funded it, so the money
+            // can never be released by a later refund or withdrawal, or allocated again.
+            var sources = await payouts.GetAllocationSourcesAsync(payout.Id, cancellationToken);
+            if (sources.Count > 0)
+            {
+                await payouts.AddAllocationConsumptionsAsync(
+                    sources.Select(source => new AllocationConsumption
+                    {
+                        Id = Guid.NewGuid(),
+                        AllocationId = source.AllocationId,
+                        Type = AllocationConsumptionType.Payout,
+                        PayoutId = payout.Id,
+                        Amount = source.Amount,
+                        ConsumedAt = Now
+                    }).ToList(),
+                    cancellationToken);
+            }
 
             // Written in the same save as the status change, so both succeed or neither does.
             var ledger = LedgerEntry.Create(LedgerEntryType.Payout, payout.Amount, null, null, payout.Id, Now);
@@ -380,6 +478,9 @@ public sealed class PayoutService(
         payout.IsFinal,
         payout.CreatedAt,
         payout.ExecutedAt,
+        payout.RequiresReconciliation,
+        payout.ReconciliationReason,
+        payout.ReconciliationRequiredAt,
         payout.Approvals
             .OrderBy(approval => approval.DecidedAt)
             .Select(approval => new PayoutApprovalDto(

@@ -702,7 +702,6 @@ a {
   box-shadow: var(--focus-ring);
 }
 
-.data-table-wrap {
 .table-scroll {
   overflow-x: auto;
 }

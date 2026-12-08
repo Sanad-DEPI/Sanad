@@ -1,12 +1,17 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SANAD.Application.Common;
 using SANAD.Application.Features.Cases;
+using SANAD.Application.Features.Documents;
+using SANAD.Application.Features.ScoringRules;
 using SANAD.Domain.Constants;
 using SANAD.Infrastructure.Identity;
+using SANAD.Infrastructure.Persistence;
 
 namespace SANAD.IntegrationTests;
 
@@ -19,12 +24,18 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
         var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
         var token = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
 
-        var created = await CreateCaseAsync(token);
+        var created = await CreateCaseAsync(token, uploadRequiredDocuments: false);
         Assert.Equal(CaseStatus.Draft, created.Status);
         Assert.NotNull(created.Survey);
 
         var submitResponse = await PostAsync($"/api/cases/{created.Id}/submit", token);
         var submitBody = await ReadApiAsync<CaseDto>(submitResponse);
+        Assert.Equal(HttpStatusCode.BadRequest, submitResponse.StatusCode);
+        Assert.Contains("Required documents", submitBody.Message!, StringComparison.OrdinalIgnoreCase);
+
+        await UploadRequiredDocumentsAsync(created, token);
+        submitResponse = await PostAsync($"/api/cases/{created.Id}/submit", token);
+        submitBody = await ReadApiAsync<CaseDto>(submitResponse);
         Assert.True(submitResponse.StatusCode == HttpStatusCode.OK, await submitResponse.Content.ReadAsStringAsync());
         Assert.Equal(CaseStatus.PendingReview, submitBody.Data!.Status);
 
@@ -69,6 +80,7 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
         var docResult = await ApproveAsync(created.Id, docToken, CaseApprovalStep.DocumentVerification);
         Assert.Equal(CaseStatus.Verified, docResult.Status);
 
+        await EnsureActiveScoringRulesAsync(managerToken);
         var eligibilityResult = await ApproveAsync(created.Id, managerToken, CaseApprovalStep.Eligibility);
         Assert.Equal(CaseStatus.Verified, eligibilityResult.Status);
         Assert.Contains(eligibilityResult.Approvals!, a => a.Step == CaseApprovalStep.Eligibility && a.Decision == CaseApprovalDecision.Approved);
@@ -314,6 +326,7 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
 
         await ApproveAsync(created.Id, fieldToken, CaseApprovalStep.FieldAssessment);
         await ApproveAsync(created.Id, docToken, CaseApprovalStep.DocumentVerification);
+        await EnsureActiveScoringRulesAsync(managerToken);
         await ApproveAsync(created.Id, managerToken, CaseApprovalStep.Eligibility);
 
         using var scope = Factory.Services.CreateScope();
@@ -322,6 +335,11 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
 
         Assert.True(closeResult.Succeeded, closeResult.Message);
         Assert.Equal(CaseStatus.Closed, closeResult.Data!.Status);
+        var historyCount = closeResult.Data.StatusHistory!.Count;
+
+        var closeRetry = await caseService.CloseAfterFinalPayoutAsync(created.Id, managerId);
+        Assert.True(closeRetry.Succeeded, closeRetry.Message);
+        Assert.Equal(historyCount, closeRetry.Data!.StatusHistory!.Count);
 
         var caseResponse = await Client.SendAsync(GetWithToken($"/api/cases/{created.Id}", beneficiaryToken));
         var closed = await ReadApiAsync<CaseDto>(caseResponse);
@@ -329,16 +347,30 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
     }
 
     private async Task<CaseDto> CreateCaseAsync(string beneficiaryToken)
+        => await CreateCaseAsync(beneficiaryToken, uploadRequiredDocuments: true);
+
+    private async Task<CaseDto> CreateCaseAsync(string beneficiaryToken, bool uploadRequiredDocuments)
     {
         var response = await PostJsonAsync("/api/cases", beneficiaryToken, BuildCreateCaseRequest());
         var body = await ReadApiAsync<CaseDto>(response);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.True(body.Succeeded);
-        return body.Data!;
+        var created = body.Data!;
+        if (uploadRequiredDocuments)
+        {
+            await UploadRequiredDocumentsAsync(created, beneficiaryToken);
+        }
+
+        return created;
     }
 
     private async Task<CaseDto> ApproveAsync(Guid caseId, string token, string step)
     {
+        if (step == CaseApprovalStep.DocumentVerification)
+        {
+            await VerifyDocumentsAsync(caseId, token);
+        }
+
         var response = await PostJsonAsync($"/api/cases/{caseId}/approvals", token, new
         {
             step,
@@ -348,6 +380,83 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
         var body = await ReadApiAsync<CaseDto>(response);
         Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return body.Data!;
+    }
+
+    private async Task UploadRequiredDocumentsAsync(CaseDto caseEntity, string beneficiaryToken)
+    {
+        Assert.NotNull(caseEntity.FamilyId);
+        Guid familyMemberId;
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            familyMemberId = await db.FamilyMembers
+                .Where(member => member.FamilyId == caseEntity.FamilyId)
+                .Select(member => member.Id)
+                .SingleAsync();
+        }
+
+        using var content = new MultipartFormDataContent();
+        content.Add(new StringContent(DocumentType.Id), "type");
+        content.Add(new StringContent(familyMemberId.ToString()), "familyMemberId");
+        content.Add(new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.4")), "file", "identity.pdf");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/documents/cases/{caseEntity.Id}")
+        {
+            Content = content
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", beneficiaryToken);
+
+        var response = await Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    private async Task VerifyDocumentsAsync(Guid caseId, string reviewerToken)
+    {
+        var listResponse = await Client.SendAsync(GetWithToken($"/api/documents/cases/{caseId}", reviewerToken));
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        var documents = await ReadApiAsync<IReadOnlyList<DocumentDto>>(listResponse);
+        foreach (var document in documents.Data!)
+        {
+            var response = await PostAsync($"/api/documents/{document.Id}/verify", reviewerToken);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+    }
+
+    private async Task EnsureActiveScoringRulesAsync(string managerToken)
+    {
+        var createResponse = await PostJsonAsync("/api/scoring/rule-sets", managerToken, new
+        {
+            weightFinancial = 0.35m,
+            weightSocial = 0.25m,
+            weightHealth = 0.25m,
+            weightEducation = 0.15m,
+            povertyThreshold = 2000m,
+            waitLambda = 0.30m,
+            waitMaxDays = 60,
+            baseScoreThreshold = 50m,
+            pointTablesJson = "{}"
+        });
+        var created = await ReadApiAsync<ScoringRuleSetDto>(createResponse);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        // The approved governance workflow requires the Auditor review before Manager approval.
+        var (auditorEmail, auditorPassword) = await CreateUserAsync(AppRoles.Auditor);
+        var auditorToken = await LoginAsync(auditorEmail, auditorPassword);
+        var reviewResponse = await PostJsonAsync(
+            $"/api/scoring/rule-sets/{created.Data!.Id}/review",
+            auditorToken,
+            new { outcome = "Approved", comments = "مراجعة معتمدة" });
+        Assert.Equal(HttpStatusCode.OK, reviewResponse.StatusCode);
+
+        var approveResponse = await PostAsync(
+            $"/api/scoring/rule-sets/{created.Data.Id}/approve",
+            managerToken);
+        Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
+
+        var activateResponse = await PostJsonAsync(
+            $"/api/scoring/rule-sets/{created.Data.Id}/activate",
+            managerToken,
+            new { confirmActivation = true });
+        Assert.Equal(HttpStatusCode.OK, activateResponse.StatusCode);
     }
 
     private async Task<HttpResponseMessage> PostAsync(string url, string token)
@@ -435,7 +544,8 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
                         birthDate = "1990-01-01",
                         gender = "Male",
                         relation = "Head",
-                        isProvider = true
+                        isProvider = true,
+                        isHouseholdHead = true
                     }
                 }
             })
@@ -466,13 +576,17 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
         monthlyMedicalSpend = 100m,
         schoolAgeChildren = 2,
         childrenInSchool = 2,
-        homeCondition = "Fair"
+        homeCondition = "Fair",
+        needsIncomeProof = false,
+        needsMedicalProof = false,
+        needsHousingProof = false
     };
 
     private static string NewNationalId()
     {
+        // A structurally valid ID: century 2, birth date 1990-01-01, random governorate/serial digits.
         var digits = Guid.NewGuid().ToString("N");
-        var suffix = string.Concat(digits.Take(13).Select(character => (char)('0' + (character % 10))));
-        return $"2{suffix}";
+        var suffix = string.Concat(digits.Take(7).Select(character => (char)('0' + (character % 10))));
+        return $"2900101{suffix}";
     }
 }

@@ -62,7 +62,7 @@ public class AllocationServiceTests
         return need.NeedId;
     }
 
-    private Guid SeedDonation(decimal remaining, string category = "General")
+    private Guid SeedDonation(decimal remaining, string category = "Education")
     {
         var donation = new UnallocatedDonation(Guid.NewGuid(), category, remaining, _time.GetUtcNow().UtcDateTime);
         _allocations.Donations.Add(donation);
@@ -130,6 +130,32 @@ public class AllocationServiceTests
         var allocation = _allocations.Allocations.Single();
         Assert.Equal(highNeed, allocation.NeedId);
         Assert.Equal(500m, allocation.Amount);
+    }
+
+    [Fact]
+    public async Task Run_FundsRequestedPayoutsByCasePriorityUsingGeneralDonations()
+    {
+        var lowCase = SeedCase(priority: 20m);
+        var highCase = SeedCase(priority: 90m);
+        var highPayoutId = Guid.NewGuid();
+        _allocations.PayoutRequests.Add(new PayoutFundingRequest(
+            highPayoutId,
+            highCase,
+            200m,
+            _time.GetUtcNow().UtcDateTime));
+        _allocations.PayoutRequests.Add(new PayoutFundingRequest(
+            Guid.NewGuid(),
+            lowCase,
+            300m,
+            _time.GetUtcNow().UtcDateTime.AddDays(1)));
+        SeedDonation(500m, "General");
+
+        var result = await _service.RunAsync();
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, result.Data!.AllocationsCreated);
+        Assert.All(result.Data.Allocations, allocation => Assert.Null(allocation.NeedId));
+        Assert.Equal(highCase, result.Data.Allocations[0].CaseId);
     }
 
     [Fact]

@@ -20,6 +20,8 @@ public sealed class SpecificNeedsController(ISpecificNeedService service) : Cont
     [HttpPost("cases/{caseId:guid}")]
     [Authorize(Roles = AppRoles.FieldOfficer)]
     [ProducesResponseType(typeof(ApiResponse<SpecificNeedDto>), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ApiResponse<SpecificNeedDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<SpecificNeedDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> CreateAsync(
         Guid caseId,
         [FromBody] CreateSpecificNeedRequest request,
@@ -34,6 +36,8 @@ public sealed class SpecificNeedsController(ISpecificNeedService service) : Cont
 
     [HttpGet("cases/{caseId:guid}")]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<SpecificNeedDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<SpecificNeedDto>>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<SpecificNeedDto>>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ListAsync(Guid caseId, CancellationToken cancellationToken)
     {
         var userId = GetUserId();
@@ -43,9 +47,30 @@ public sealed class SpecificNeedsController(ISpecificNeedService service) : Cont
         return result.Succeeded ? Ok(result) : ToError(result);
     }
 
+    /// <summary>
+    /// The review view of a case's needs for the Document Reviewer. Financial fields (estimated
+    /// price, funded amount, funding status) are deliberately excluded (FR-ROLE-8).
+    /// </summary>
+    [HttpGet("cases/{caseId:guid}/review")]
+    [Authorize(Roles = AppRoles.DocumentReviewer)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<ReviewerSpecificNeedDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<ReviewerSpecificNeedDto>>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ListForReviewAsync(Guid caseId, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId is null) return Unauthorized();
+
+        var result = await service.ListForReviewAsync(caseId, userId, GetRoles(), cancellationToken);
+        return result.Succeeded ? Ok(result) : ToError(result);
+    }
+
     [HttpPut("{id:guid}/partial-assistance")]
     [Authorize(Roles = AppRoles.DocumentReviewer)]
-    [ProducesResponseType(typeof(ApiResponse<SpecificNeedDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<ReviewerSpecificNeedDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<ReviewerSpecificNeedDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<ReviewerSpecificNeedDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RecordPartialAssistanceAsync(
         Guid id,
         [FromBody] PartialAssistanceRequest request,

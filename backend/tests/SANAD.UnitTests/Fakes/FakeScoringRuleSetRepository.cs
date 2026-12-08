@@ -9,23 +9,33 @@ public sealed class FakeScoringRuleSetRepository : IScoringRuleSetRepository
 
     public IReadOnlyList<ScoringRuleSet> Items => _items;
 
+    public Task<ScoringRuleSet?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_items.FirstOrDefault(item => item.Id == id));
+
     public Task<ScoringRuleSet?> GetActiveAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(_items.FirstOrDefault(item => item.IsActive));
+        Task.FromResult(_items.FirstOrDefault(item =>
+            item.IsActive && item.ApprovedAt is not null && item.ActivatedAt is not null));
 
     public Task<IReadOnlyList<ScoringRuleSet>> ListAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ScoringRuleSet>>(_items.OrderByDescending(item => item.Version).ToList());
 
-    public Task<int> GetLatestVersionAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(_items.Count == 0 ? 0 : _items.Max(item => item.Version));
+    public Task AddDraftAsync(ScoringRuleSet ruleSet, CancellationToken cancellationToken = default)
+    {
+        ruleSet.Version = _items.Count == 0 ? 1 : _items.Max(item => item.Version) + 1;
+        _items.Add(ruleSet);
+        return Task.CompletedTask;
+    }
 
-    public Task AddAndActivateAsync(ScoringRuleSet ruleSet, CancellationToken cancellationToken = default)
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task ActivateAsync(ScoringRuleSet ruleSet, CancellationToken cancellationToken = default)
     {
         foreach (var existing in _items)
         {
             existing.IsActive = false;
         }
 
-        _items.Add(ruleSet);
+        ruleSet.IsActive = true;
         return Task.CompletedTask;
     }
 }
