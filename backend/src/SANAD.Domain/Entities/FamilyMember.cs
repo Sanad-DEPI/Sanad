@@ -10,15 +10,17 @@ public sealed class FamilyMember
 
     public required string FullNameEnc { get; set; }
 
-    public required string NationalIdEnc { get; set; }
+    public string? NationalIdEnc { get; set; }
 
-    public required string NationalIdHash { get; set; }
+    public string? NationalIdHash { get; set; }
 
     public DateOnly BirthDate { get; set; }
 
     public required string Gender { get; set; }
 
     public required string Relation { get; set; }
+
+    public bool IsHouseholdHead { get; set; }
 
     public bool IsProvider { get; set; }
 

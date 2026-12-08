@@ -206,13 +206,15 @@ public sealed class PayoutsEndpointTests(SanadWebApplicationFactory factory)
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var caseId = Guid.NewGuid();
+        var submissionCycleId = Guid.NewGuid();
 
         db.Cases.Add(new Case
         {
             Id = caseId,
             FamilyId = Guid.NewGuid(),
             CreatedByUserId = "seed-officer",
-            Status = status
+            Status = status,
+            CurrentSubmissionCycleId = submissionCycleId
         });
         db.CaseApprovals.Add(new CaseApproval
         {
@@ -221,6 +223,7 @@ public sealed class PayoutsEndpointTests(SanadWebApplicationFactory factory)
             ActorId = "seed-manager",
             Step = CaseApprovalStep.Eligibility,
             Decision = CaseApprovalDecision.Approved,
+            SubmissionCycleId = submissionCycleId,
             DecidedAt = DateTime.UtcNow
         });
 

@@ -86,6 +86,18 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
             .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne<FamilyMember>()
+            .WithMany()
+            .HasForeignKey(document => document.FamilyMemberId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Document>()
+            .WithMany()
+            .HasForeignKey(document => document.ReplacesDocumentId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // Identity user keys are strings.
         builder.HasOne<ApplicationUser>()
             .WithMany()
@@ -106,6 +118,16 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(document => document.CaseId);
+        builder.HasIndex(document => new
+        {
+            document.CaseId,
+            document.Type,
+            document.FamilyMemberId,
+            document.UploadedAt
+        });
+        builder.HasIndex(document => document.ReplacesDocumentId)
+            .IsUnique()
+            .HasFilter("[ReplacesDocumentId] IS NOT NULL");
 
         builder.HasQueryFilter(document => !document.IsDeleted);
     }

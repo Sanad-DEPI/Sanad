@@ -220,7 +220,7 @@ public class DonationServiceTests
     }
 
     [Fact]
-    public async Task Refund_GatewayFailure_KeepsDonationSucceeded()
+    public async Task Refund_GatewayFailure_MarksRefundForManualReview()
     {
         var (donation, _) = SeedDonation(succeeded: true);
         gateway.FailRefund = true;
@@ -228,6 +228,39 @@ public class DonationServiceTests
         var result = await CreateService().RefundAsync(donation.Id);
 
         Assert.Equal(ServiceStatus.Unavailable, result.Status);
-        Assert.Equal(DonationStatus.Succeeded, donation.Status);
+        Assert.Equal(DonationStatus.RefundReview, donation.Status);
+        Assert.Empty(gateway.Refunded);
+    }
+
+    [Theory]
+    [InlineData(true, DonationStatus.Refunded, LedgerEntryType.Refund)]
+    [InlineData(false, DonationStatus.Succeeded, null)]
+    public async Task ResolveRefund_RecordsOutcomeAndOnlyBooksConfirmedRefund(
+        bool confirmedRefunded,
+        DonationStatus expectedStatus,
+        LedgerEntryType? expectedLedgerType)
+    {
+        var (donation, _) = SeedDonation(succeeded: true);
+        donation.MarkRefundPending();
+        donation.MarkRefundReview();
+
+        var result = await CreateService().ResolveRefundAsync(
+            donation.Id,
+            "reviewer-id",
+            new ResolveDonationRefundRequest
+            {
+                ConfirmedRefunded = confirmedRefunded,
+                Reason = "Gateway reconciliation completed."
+            });
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(expectedStatus, donation.Status);
+        Assert.Single(store.RefundResolutions);
+        Assert.Equal(confirmedRefunded, store.RefundResolutions[0].ConfirmedRefunded);
+        Assert.Equal(expectedLedgerType.HasValue ? 1 : 0, store.LedgerEntries.Count);
+        if (expectedLedgerType.HasValue)
+        {
+            Assert.Equal(expectedLedgerType.Value, store.LedgerEntries[0].EntryType);
+        }
     }
 }

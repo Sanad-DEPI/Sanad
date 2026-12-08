@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using SANAD.Application.Features.Donations;
 using SANAD.Domain.Enums;
+using SANAD.Domain.Entities;
+using SANAD.Domain.Exceptions;
 using SANAD.Domain.Models;
 
 namespace SANAD.Infrastructure.Persistence.Repositories;
@@ -13,8 +15,10 @@ public sealed class DonationStore(AppDbContext db) : IDonationStore
             .OrderBy(category => category.Name)
             .ToListAsync(cancellationToken);
 
-    public Task<DonationCategory?> GetCategoryAsync(Guid id, CancellationToken cancellationToken = default) =>
-        db.DonationCategories.FirstOrDefaultAsync(category => category.Id == id, cancellationToken);
+    public Task<DonationCategory?> GetCategoryAsync(Guid? id, CancellationToken cancellationToken = default) =>
+        id is null
+            ? Task.FromResult<DonationCategory?>(null)
+            : db.DonationCategories.FirstOrDefaultAsync(category => category.Id == id.Value, cancellationToken);
 
     public Task<Donor?> GetDonorByUserIdAsync(string userId, CancellationToken cancellationToken = default) =>
         db.Donors.FirstOrDefaultAsync(donor => donor.UserId == userId, cancellationToken);
@@ -55,6 +59,63 @@ public sealed class DonationStore(AppDbContext db) : IDonationStore
 
     public void AddTransaction(PaymentTransaction transaction) => db.PaymentTransactions.Add(transaction);
 
-    public async Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
-        await db.SaveChangesAsync(cancellationToken);
+    public void AddLedgerEntry(LedgerEntry entry) => db.LedgerEntries.Add(entry);
+
+    public void AddRefundResolution(DonationRefundResolution resolution) =>
+        db.DonationRefundResolutions.Add(resolution);
+
+    public Task<bool> HasRefundLedgerEntryAsync(Guid donationId, CancellationToken cancellationToken = default) =>
+        db.LedgerEntries.AnyAsync(
+            entry => entry.DonationId == donationId && entry.EntryType == LedgerEntryType.Refund,
+            cancellationToken);
+
+    public async Task<bool> TryRecordWebhookEventAsync(
+        PaymentWebhookEvent webhookEvent,
+        CancellationToken cancellationToken = default)
+    {
+        var exists = await db.PaymentWebhookEvents.AnyAsync(
+            item => item.Gateway == webhookEvent.Gateway &&
+                    item.GatewayRef == webhookEvent.GatewayRef &&
+                    item.PayloadHash == webhookEvent.PayloadHash,
+            cancellationToken);
+
+        if (exists)
+        {
+            return false;
+        }
+
+        db.PaymentWebhookEvents.Add(webhookEvent);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrent delivery won the unique index. Drop only this insert and report the
+            // event as already processed; the caller's transaction stays usable.
+            db.Entry(webhookEvent).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    public Task<T> InSerializableTransactionAsync<T>(
+        Func<Task<T>> work,
+        CancellationToken cancellationToken = default) =>
+        db.ExecuteInSerializableTransactionAsync(work, cancellationToken);
+
+    public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Map the storage-level race to a domain outcome so the API can answer with a
+            // conflict or duplicate instead of a 500.
+            throw new ConcurrentOperationException();
+        }
+    }
 }

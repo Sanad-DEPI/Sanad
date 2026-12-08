@@ -1,8 +1,7 @@
 namespace SANAD.Domain.Enums;
 
 /// <summary>
-/// Approved ERD values for PAYOUT.Status. Allowed transitions for Returned, Failed,
-/// retry and cancel are UNRESOLVED and intentionally not modelled here.
+/// Approved workflow values plus the approved cancellation outcome for a withdrawn case.
 /// </summary>
 public enum PayoutStatus
 {
@@ -11,5 +10,6 @@ public enum PayoutStatus
     AuditApproved,
     Returned,
     Executed,
-    Failed
+    Failed,
+    Cancelled
 }

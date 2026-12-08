@@ -10,8 +10,9 @@ document does not mark any business requirement complete merely because the
 foundation exists.
 
 The original specification's requirement identifiers are retained where
-available. Its two supplied text versions differ on several scoring formulas;
-those differences are recorded as **UNRESOLVED — REQUIRES DECISION** below.
+available. Its two supplied text versions differed on several scoring formulas;
+those differences were resolved and the approved formulas are recorded in
+Section 5.4 and implemented in `SANAD.Domain.Scoring`.
 The canonical entity model is
 [`../architecture/sanad_erd.mermaid`](../architecture/sanad_erd.mermaid).
 The older ERD embedded in the supplied text is not copied here because it
@@ -166,6 +167,7 @@ SANAD distinguishes public account types, staff roles, and guest donation:
 | Manager | Staff account created and assigned by Super Admin | Reviews system eligibility recommendations and makes the final eligibility decision; may override the recommendation only with a reason while preserving both recommendation and decision. The only role that may deactivate/reactivate a family account; deactivation requires a reason. Participates in the approved payout authorization step. |
 | Document Reviewer / Validator | Staff account created and assigned by Super Admin | Verifies National IDs and submitted documents; handles correction requests and verification outcomes; records whether each specific need is suitable for partial assistance and why, or requires full assistance and why partial assistance is unsuitable. May read the family identity profile required for verification under Section 4.3, but must not receive needs assessment, scoring/ranking/priority, eligibility recommendations, financial, allocation, or payout data. Does not decide final family eligibility, authorize allocation, or execute payouts. |
 | Field Officer | Staff account created and assigned by Super Admin | Performs family valuation and needs assessment using a case reference and only the non-identifying assessment information needed, including household size, income, expenses, housing conditions, and medical and education needs. Must not access names, contact information, National IDs, identity documents, or unnecessary identifying information; must not perform identity verification or family registration. |
+| Auditor | Staff account created and assigned by Super Admin | Independently reviews proposed scoring rule sets (weights, point tables, eligibility thresholds, priority parameters) and records the review outcome with comments; may view audit logs. Must not create, edit, approve, or activate scoring rule sets, and does not receive Manager permissions. Distinct from Payout Auditor: holds no payout authorization, approval, or execution permission. Does not receive identity-data access. |
 | Payout Auditor | Staff account created and assigned by Super Admin | Performs only the assigned payout auditing responsibilities in the approved payout workflow. Do not infer access to identity information or unrelated modules. |
 | Treasurer | Staff account created and assigned by Super Admin | Executes payouts only after required Manager authorization and Payout Auditor approval. Must not independently approve their own payout or gain unrelated module access. |
 | Donor | Public registration path; system assigns the Donor role | Authenticated donations; may view only their own donation history, payment status, receipts, category, and anonymized impact updates. May donate to the general fund or an approved category, never select a family, browse cases, or see beneficiary identity/private case information. |
@@ -286,8 +288,9 @@ be audit-logged under FR-ROLE-15. The Module 5 `AUDITLOG` integration is not
 implemented yet; until it exists, this approved scope is not fully compliant
 with the audit requirement and must be recorded as pending integration.
 
-The exact case, document, scoring, financial, and report fields visible to
-Manager remain **UNRESOLVED — REQUIRES DECISION**.
+The exact case, document, scoring and financial fields visible to Manager
+beyond Section 4.2 remain **UNRESOLVED — REQUIRES DECISION**. The Manager
+dashboard metrics are defined in Section 5.10.
 
 ### 4.3 Approved Document Reviewer identity-verification scope
 
@@ -358,7 +361,8 @@ unresolved. Their presence does not indicate that they have been implemented.
   process. Only Super Admin may create staff accounts, assign or change staff
   roles, and activate or deactivate staff accounts. In the MVP, each
   staff account shall have exactly one role from `Manager`,
-  `DocumentReviewer`, `FieldOfficer`, `PayoutAuditor`, or `Treasurer`.
+  `DocumentReviewer`, `FieldOfficer`, `PayoutAuditor`, `Treasurer`, or
+  `Auditor`.
   Staff-administration APIs shall not assign `SuperAdmin` or convert a public
   Donor or Beneficiary account into a staff account. Super Admin supplies the
   initial staff password for secure communication outside the application;
@@ -402,10 +406,17 @@ system or duplicate `USER`, `ROLE`, or `USERROLE` tables.
   roles. A duplicate shall be rejected. Identity verification shall be
   performed by the Document Reviewer.
 
-**UNRESOLVED — REQUIRES DECISION:** the exact structure/check-digit rules,
-valid century and date ranges, governorate-code list, and behavior for invalid
-or future birth dates are not specified. Confirm these rules before implementing
-the structural National ID parser.
+**Resolved structural rules (implemented):** the ID is exactly 14 digits, its
+first digit must be `2` (1900-1999) or `3` (2000-2099), digits 2-7 must form a
+real calendar date, that date cannot be in the future, and an age above 120 is
+rejected. The governorate code is extracted from digits 8-9 and the gender digit
+is the 13th digit (odd = male, even = female). Age is calculated from the
+encoded birth date. The parser is
+`Application/Common/EgyptianNationalId.cs`.
+
+**UNRESOLVED — REQUIRES DECISION:** the approved governorate-code list, the
+check-digit algorithm, and canonicalization before the HMAC calculation. The
+parser extracts the governorate code but does not validate it against a list.
 
 ### 5.2 Family registration and case management
 
@@ -584,14 +595,11 @@ Weights are configurable, must each be within `[0, 1]`, and must sum to `1.00`.
 - `F_housing`: owned = 0, rented = 60, no stable housing = 100.
 - `F = 0.80 * F_income + 0.20 * F_housing`.
 
-The two supplied requirement texts give conflicting IPC expressions:
-
-- One gives `IPC = (MonthlyIncome - MonthlyRent) + FamilySize`.
-- The other gives `IPC = (MonthlyIncome - MonthlyRent) / FamilySize` and notes
-  that the source PDF may show `+`.
-
-**UNRESOLVED — REQUIRES DECISION:** do not silently select or implement one
-IPC expression.
+**Resolved decision (implemented):** the approved expression is
+`IPC = max(0, (MonthlyIncome - MonthlyRent) / FamilySize)`.
+Family size must be at least 1, and negative income after rent is treated as
+zero. The income score is zero when `IPC >= T`. The implementation is
+`Domain/Scoring/FinancialScoreCalculator.cs`.
 
 #### Social score (S; source default weight 25%)
 
@@ -609,14 +617,9 @@ IPC expression.
 - Disability factor `D`: none = 0, mild = 15, moderate = 25, severe = 35.
 - `H = min(100, I + D + M)`.
 
-The two supplied requirement texts give conflicting medical-burden expressions:
-
-- One gives `M = 25 * min(1, MonthlyMedicalSpend + MonthlyIncome)`.
-- The other gives `M = 25 * min(1, MonthlyMedicalSpend / MonthlyIncome)` and
-  notes that the source PDF may show `+`.
-
-**UNRESOLVED — REQUIRES DECISION:** do not silently select or implement one
-medical-burden expression.
+**Resolved decision (implemented):** `M = 25 * min(1, MonthlyMedicalSpend / MonthlyIncome)`.
+When income is zero, `M` is 25 if medical spend is greater than zero,
+otherwise 0. The implementation is `Domain/Scoring/HealthScoreCalculator.cs`.
 
 #### Education and living score (E; source default weight 15%)
 
@@ -624,15 +627,10 @@ medical-burden expression.
 - `E = 0.50 * Edu + 0.50 * Home`.
 - The source says `Edu = 0` when there are no school-age children.
 
-The two supplied requirement texts give conflicting education expressions:
-
-- One gives `Edu = 100 * (1 - ChildrenInSchool + SchoolAgeChildren)`.
-- The other gives
-  `Edu = 100 * (1 - ChildrenInSchool / SchoolAgeChildren)` and notes that the
-  source PDF may contain a `-` in the formula.
-
-**UNRESOLVED — REQUIRES DECISION:** do not silently select or implement one
-education expression.
+**Resolved decision (implemented):** `Edu = 100 * (1 - ChildrenInSchool / SchoolAgeChildren)`,
+and `Edu = 0` when there are no school-age children. More children in school
+than school-age children is invalid input and is rejected. The implementation
+is `Domain/Scoring/EducationScoreCalculator.cs`.
 
 #### Waiting-time factor, priority score, and rule versions
 
@@ -657,9 +655,12 @@ education expression.
   BaseScore, waiting days, W, PriorityScore, and rule version.
 - **FR-SC-3:** The original specification requires an authorized administrator
   to configure weights, threshold, point values, waiting factor, and maximum
-  wait without redeployment. The role authorized to edit scoring rules is
-  **UNRESOLVED — REQUIRES DECISION**; neither Manager nor Super Admin receives
-  this permission by implication.
+  wait without redeployment. The approved governance workflow (see Section 16.5)
+  resolves this to: Manager creates or edits a Draft rule set, Auditor reviews
+  and records an outcome with comments, Manager explicitly approves the reviewed
+  version, and Manager separately activates it. Super Admin receives no scoring
+  permission by implication, and the Auditor cannot edit, approve, or activate a
+  rule set.
 - **FR-SC-4:** Scoring shall be deterministic and independently testable, with
   documented cases for each priority band.
 - **FR-SC-5:** Users shall not manually override a score. Corrections shall be
@@ -678,13 +679,31 @@ education expression.
 - **FR-SC-10:** Each result shall persist BaseScore, waiting days, W, and
   PriorityScore.
 
-**UNRESOLVED — REQUIRES DECISION:** approve final weights, `T`, point values,
-`lambda`, and `D_max`; formula variants above; rounding and precision; priority
-band boundaries for non-integer scores; behavior for zero family size or zero
-income; behavior for negative income after rent; handling of missing inputs;
-the role authorized to manage scoring rules; and tie-breaking between equal
-priority scores. The source uses `D` for both disability and waiting days; use
-of distinct notation must be agreed without changing the underlying meaning.
+**Resolved scoring decisions (implemented):**
+
+- The component formulas above are final and are implemented as pure functions
+  in `SANAD.Domain.Scoring`.
+- Weights, poverty threshold `T`, point values, `lambda`, and `D_max` come from
+  the active, approved scoring rule set. Each weight must be in `[0, 1]` and
+  the four weights must sum to exactly `1.00`.
+- `T`, `lambda`, and `D_max` must be positive; `D_max` is at least one day.
+- Priority bands are applied after the priority score is rounded, so the band
+  always matches the displayed number.
+- Family size below 1 is rejected. Income after rent below zero counts as zero.
+  Zero income with medical spend produces the maximum medical burden factor.
+- Scores are persisted with their inputs, component scores, `BaseScore`,
+  waiting days, `W`, `PriorityScore`, and rule version. Recalculation creates
+  a new result only when the outcome or the rule version changes.
+- Manager creates or edits a Draft rule set, Auditor records the review
+  outcome, Manager approves, and Manager activates. Only one rule set is active.
+  The Auditor cannot edit, approve, or activate a rule set.
+- Manual score overrides are not available.
+
+Tie-breaking between equal priority scores is resolved and implemented. Needs and
+payout funding requests are served by descending `PriorityScore`, then by the
+older record (`CreatedAt`), then by the record identifier as a stable final key.
+The rule is deterministic, and tests cover the older-record and identifier
+cases. Family identity is never part of the ordering.
 
 ### 5.5 Specific needs and valuation
 
@@ -835,8 +854,8 @@ meaning of the source's "duplicate payout in the same period" rule.
 - **FR-NOT-2:** Source events include successful donations, case verification
   or rejection, payout approval or return, payout execution, a specific need
   becoming fully covered, and monthly reminders.
-- **FR-NOT-3:** Email and SMS are required channels for V1. Donors may select
-  a preferred channel subject to the approved channel policy.
+- **FR-NOT-3:** In-app notifications and email are the supported channels for
+  this implementation. SMS is explicitly out of scope and is not implemented.
 - **FR-NOT-4:** Donor impact messages shall describe effects in general terms
   and shall never disclose family-identifying details.
 - **FR-NOT-5:** Use a notification outbox processed in the background, with
@@ -864,39 +883,54 @@ The approved notification contract adds the exact type/reference mappings for
 unrelated references shall be null. `MonthlyReminder` has no business
 reference.
 
-**UNRESOLVED — REQUIRES DECISION:** select email and SMS providers, define
-which event uses which channel, template-editing permissions, retry limits,
-backoff schedule, opt-out exceptions, and notification retention/archival.
-The original says the donor immediately receives an email while also allowing
-channel preference; reconcile those requirements.
+**Implemented notification decisions:**
 
-### 5.10 PDF reporting
+- Each user may opt out of email per notification type. The choice is stored
+  per user and type, and it is enforced when a notification is published and
+  again at delivery. An in-app copy is always kept, so the inbox stays complete.
+- The outbox worker processes queued notifications with a bounded retry and
+  backoff schedule, and the Manager dashboard reports failed notifications.
+- SMS dispatch is out of scope. No SMS provider, SMS template or SMS delivery
+  path is implemented.
+- Notification templates are not implemented. Template editing is therefore
+  not exposed, and no arbitrary template content is rendered.
 
-- **FR-REP-1:** The system shall generate PDF reports. The original proposal
-  names QuestPDF or iTextSharp; no library is selected by this requirement.
-- **FR-REP-2:** Required report types are:
-  1. Monthly distribution report.
-  2. Donation and financial summary.
-  3. Donor receipt.
-  4. Anonymized case scoring summary.
-  5. Payout approval trail.
-  6. Audit-log extract.
-- **FR-REP-3:** Reports shall include a title, date range, generator name,
-  report ID, page numbers, and official footer.
-- **FR-REP-4:** Reports for every role shall apply the approved, least-
-  privilege permissions in Section 4. A report must not imply access to
-  beneficiary identity information that is otherwise unapproved.
-- **FR-REP-5:** Monthly reports shall be generated automatically, stored, and
-  have download history.
-- **FR-REP-6:** Reports shall support approved date-range, campaign, and status
-  filters and Arabic RTL rendering. English rendering remains unresolved as
-  described in Section 2.5.
-- **FR-REP-7:** A generated report shall be stored with a hash for tamper
-  evidence.
+**UNRESOLVED — REQUIRES DECISION:** template-editing permission and the allowed
+template variables, the email provider, the exact channel choice per event,
+the final retry limits and backoff schedule, opt-out exceptions, and
+notification retention/archival.
 
-**UNRESOLVED — REQUIRES DECISION:** define report access by role, campaign
-filter semantics, storage and download retention, regeneration behavior, and
-whether an audit-log extract may contain sensitive values.
+### 5.10 Dashboard reporting
+
+Reporting is delivered inside the application as a live Manager dashboard. It
+replaces the earlier PDF proposal: PDF files, downloadable report files,
+exports, stored report files, download history, and report hashing are out of
+scope.
+
+- **FR-REP-1:** `GET /api/reports/dashboard` returns one Manager summary
+  computed from persisted data. Nothing is hardcoded, sampled or exported.
+- **FR-REP-2:** The summary covers cases and families, donations and refunds,
+  allocation and funding, payouts, specific-need funding, documents,
+  notifications, audit activity, and the operational work that needs attention.
+- **FR-REP-3:** An unfiltered request returns the overall summary. The optional
+  `from` and `to` bounds are UTC; `from` is inclusive and `to` is exclusive.
+  The period filters each record by its own creation timestamp, and cases use
+  `SubmittedAt`. A count always describes the current status of the records
+  inside the period. A start that is not earlier than the end returns `400`.
+- **FR-REP-4:** Financial totals follow the ledger and allocation rules.
+  Succeeded donations exclude pending, failed and refunded donations. The
+  unallocated pool is `Amount - FeeAmount - allocations + releases` per
+  succeeded donation, floored at zero. A refunded donation is counted once.
+  Allocated, consumed and reserved amounts are reported separately.
+- **FR-REP-5:** The dashboard is restricted to the Manager role on the server.
+  It never returns family identity, National IDs, document content, or donor
+  contact data, and frontend visibility is not authorization.
+- **FR-REP-6:** The Manager home page shows the summary with overall,
+  current-month, previous-month and custom-range filters, in Arabic RTL.
+- **FR-REP-7:** An empty database returns a valid zero-valued summary.
+
+**UNRESOLVED — REQUIRES DECISION:** dashboard access for any other role is not
+approved and remains denied.
 
 ## 6. Business rules and formulas
 
@@ -925,8 +959,9 @@ listed rule remains subject to any explicit unresolved marker above.
     approval history must not be physically deleted through normal operations.
 11. Scoring formulas and weights shall be versioned. Historical results retain
     the rule version used to calculate them.
-12. The three contradictory formula pairs in Section 5.4 remain unresolved;
-    no implementation may choose a version without approval.
+12. Scoring formulas, component formulas and parameters are resolved and
+    implemented as described in Section 5.4. Every saved result keeps the rule
+    version that produced it.
 
 ## 7. Data and integrity requirements
 
@@ -1525,3 +1560,120 @@ The original supplied text contains `[cite: n]` markers but no accompanying
 bibliography or source pages in the repository. Requirement identifiers and
 the substantive requirement content are retained; the unresolved formula
 discrepancies are recorded above rather than treated as verified citations.
+
+## 16. Implemented notifications, reporting, and audit (implementation note)
+
+This section records how the approved decisions for Notifications, Reports, and
+Audit were implemented in the backend. It does not add business policy; where a
+policy is still missing it is reported as unresolved in Section 16.7.
+
+### 16.1 Notification channels
+
+`NOTIFICATIONOUTBOX` remains the single notification record and delivery queue.
+Both channels are supported: `Email` is dispatched through the outbox worker and
+`SMS` remains an approved channel value with no provider. The in-app channel is
+the persisted notification row itself: a notification is visible to its own
+`UserId`, and read state is stored on the row (`ReadAt`, `IsRead`). No separate
+in-app table was added, so history is preserved without duplication.
+
+- Ownership: every inbox read, unread count, and read-state change is filtered by
+  the authenticated `UserId` in the database query; the API never loads all
+  notifications and filters in memory. Reads for another user's notification
+  return `404`.
+- Inbox operations: `GET /api/notifications`, `GET
+  /api/notifications/unread-count`, `POST /api/notifications/{id}/read`, and
+  `POST /api/notifications/read-all`.
+- Delivery: `IEmailSender` is the abstraction; `MockEmailSender` is the only
+  implementation and a real provider can be substituted without changing the
+  worker or the outbox schema. `SMS` delivery failures are recorded, not
+  silently dropped.
+
+### 16.2 Retry, attempts, and failure records
+
+- The worker claims due rows inside a short serializable transaction that leases
+  the row (`NextAttemptAt` moved forward) and increments `Attempts` before
+  dispatching, so a concurrent worker or cycle cannot dispatch the same
+  notification twice.
+- Failed dispatches keep `Status = Failed`/`Queued` state, persist the
+  meaningful `FailureReason` (max 1000 characters), record `LastAttemptAt`, and
+  schedule the next attempt with exponential backoff capped by the configured
+  maximum, up to a configured attempt limit.
+- `SentAt`, `Attempts`, `FailureReason`, and the row itself are retained; no
+  attempt history is deleted.
+
+### 16.3 Manager dashboard reporting (V1)
+
+`GET /api/reports/dashboard` (Manager policy only) computes the summary from
+persisted data in a single request: family counts, case counts by status,
+donation totals including successful and refunded amounts, allocation totals and
+unallocated funds, payout counts and executed amounts by status, specific-need
+and document operational counts, notification delivery counts, and the audit-log
+count. Reports are rendered in the Manager dashboard. PDF generation, downloads,
+exports, scheduled reports, and the `REPORT` table are out of V1 scope and were
+not implemented.
+
+### 16.4 Audit coverage
+
+Audit writes use the existing `IAUDITLOG` append-only record through one thin
+application facade, so no second logging mechanism was introduced. Recorded
+events cover case creation/update/approval/rejection/withdrawal, document
+upload/verification/rejection/view/download, family identity views, donation and
+refund operations, allocation and payout operations, scoring rule-set lifecycle
+events, and staff user/role changes. Sensitive reads record that access occurred;
+National IDs, passwords, document contents, and free-text personal data are never
+stored. `EntityName` uses controlled values and `EntityId` holds the identifier
+only. Audit rows are append-only (database trigger) and reading them requires the
+`AuditLogAccess` policy, granted to `Manager` and `Auditor` only. Access is
+`GET /api/admin/audit-logs` with optional entity, action, and paging filters.
+
+### 16.5 Scoring rule-set governance
+
+Status is derived from persisted review/approval/activation fields rather than a
+new status column: Draft (no review), Reviewed (Auditor outcome recorded),
+Approved (Manager approval), Active (one row at most).
+
+1. Manager creates (`POST /api/scoring/rule-sets`) or edits (`PUT
+   /api/scoring/rule-sets/{id}`) a Draft. Editing a draft clears any earlier
+   review, approval, and activation.
+2. Auditor reviews (`POST /api/scoring/rule-sets/{id}/review`) and records
+   `Approved` or `Rejected` plus mandatory comments; reviewer identity and time
+   are stored.
+3. Manager approves (`POST /api/scoring/rule-sets/{id}/approve`); approval is
+   refused unless the latest review outcome is `Approved`.
+4. Manager activates (`POST /api/scoring/rule-sets/{id}/activate`) with explicit
+   confirmation; activation is refused unless both review and approval exist, and
+   activating one version deactivates the previous one so exactly one version is
+   active.
+5. Versions are never overwritten: each create produces the next version and the
+   full history with responsible users, timestamps, outcomes, and comments is
+   retained.
+
+Approval and activation are separate Manager actions on purpose; the Auditor
+cannot approve or activate, and the Manager cannot review.
+
+### 16.6 Authorization summary
+
+| Capability | Manager | Auditor | Other roles |
+| --- | --- | --- | --- |
+| In-app notifications (own only) | Yes | Yes | Yes (own only) |
+| Manager dashboard reports | Yes | No | No |
+| View audit logs | Yes | Yes | No |
+| Create/edit scoring draft | Yes | No | No |
+| Review scoring rule set | No | Yes | No |
+| Approve/activate scoring rule set | Yes | No | No |
+| Payout authorization/audit/execution | Unchanged | No | Unchanged |
+
+`Auditor` was added to the single role list and to staff administration, and a
+dedicated `AuditLogReaders` policy was added. `Auditor` is not a member of
+`PayoutAuditor` permissions, and `PayoutAuditor`/`Treasurer` remain without audit
+or scoring access.
+
+### 16.7 Unresolved policy gaps
+
+- **Audit-log retention:** no approved retention period or archival policy exists
+  in this document. Audit rows are append-only and retained indefinitely by the
+  implementation; a retention policy still requires a decision.
+- **Notification retention/archival:** still undefined (see Section 15 of the
+  module contracts). Read state and failure reasons are retained with the row.
+- Notification read state is per user per notification; no digest or
+  mark-on-open behaviour was invented.

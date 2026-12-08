@@ -1,13 +1,21 @@
 using SANAD.Application.Common;
+using SANAD.Application.Features.Allocations;
+using SANAD.Application.Features.Documents;
 using SANAD.Application.Features.Families;
+using SANAD.Application.Features.Scoring;
 using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
+using SANAD.Domain.Exceptions;
 
 namespace SANAD.Application.Features.Cases;
 
 public sealed class CaseService(
     ICaseRepository caseRepository,
-    IFamilyRepository familyRepository) : ICaseService
+    IFamilyRepository familyRepository,
+    IDocumentReadinessService documentReadiness,
+    IScoringService scoringService,
+    IScoreResultRepository scoreResults,
+    IAllocationReleaseService? releases = null) : ICaseService
 {
     private static readonly HashSet<string> AllowedHousingTypes = new(HousingType.All, StringComparer.Ordinal);
 
@@ -53,6 +61,7 @@ public sealed class CaseService(
             CreatedByUserId = userId,
             Status = CaseStatus.Draft,
             SubmittedAt = null,
+            CurrentSubmissionCycleId = Guid.NewGuid(),
             VerifiedAt = null,
             PausedDays = 0,
             IsDeleted = false,
@@ -73,7 +82,14 @@ public sealed class CaseService(
         await caseRepository.AddStatusHistoryAsync(creationHistory, cancellationToken);
 
         await caseRepository.AddAsync(caseEntity, cancellationToken);
-        await caseRepository.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await caseRepository.SaveChangesAsync(cancellationToken);
+        }
+        catch (ActiveCaseExistsException exception)
+        {
+            return ApiResponse<CaseDto>.Fail(exception.Message);
+        }
 
         return ApiResponse<CaseDto>.Ok(MapCase(caseEntity, CaseView.Owner));
     }
@@ -204,6 +220,18 @@ public sealed class CaseService(
             return ApiResponse<CaseDto>.Fail(surveyError);
         }
 
+        var missingDocuments = await documentReadiness.GetMissingRequirementsAsync(
+            caseId,
+            caseEntity.FamilyId,
+            caseEntity.Survey,
+            requireVerified: false,
+            cancellationToken);
+        if (missingDocuments.Count > 0)
+        {
+            return ApiResponse<CaseDto>.Fail(
+                $"Required documents must be uploaded before submission: {string.Join(", ", missingDocuments)}.");
+        }
+
         if (await caseRepository.HasOpenCaseForFamilyAsync(caseEntity.FamilyId, cancellationToken, caseEntity.Id))
         {
             return ApiResponse<CaseDto>.Fail("Another active case already exists for this family.");
@@ -212,10 +240,19 @@ public sealed class CaseService(
         var now = DateTime.UtcNow;
         caseEntity.Status = CaseStatus.PendingReview;
         caseEntity.SubmittedAt = now;
+        caseEntity.CurrentSubmissionCycleId ??= Guid.NewGuid();
         caseEntity.VerifiedAt = null;
         await AddHistoryAsync(caseEntity, CaseStatus.Draft, CaseStatus.PendingReview, userId, "Case submitted for review.", now, cancellationToken);
 
-        await caseRepository.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await caseRepository.SaveChangesAsync(cancellationToken);
+        }
+        catch (ActiveCaseExistsException exception)
+        {
+            return ApiResponse<CaseDto>.Fail(exception.Message);
+        }
+
         return ApiResponse<CaseDto>.Ok(MapCase(caseEntity, CaseView.Owner));
     }
 
@@ -306,11 +343,66 @@ public sealed class CaseService(
             return ApiResponse<CaseDto>.Fail(workflowError);
         }
 
+        if (step == CaseApprovalStep.DocumentVerification &&
+            decision == CaseApprovalDecision.Approved)
+        {
+            if (caseEntity.Survey is null)
+            {
+                return ApiResponse<CaseDto>.Fail("The case survey is required before document verification.");
+            }
+
+            var missingDocuments = await documentReadiness.GetMissingRequirementsAsync(
+                caseEntity.Id,
+                caseEntity.FamilyId,
+                caseEntity.Survey,
+                requireVerified: true,
+                cancellationToken);
+            if (missingDocuments.Count > 0)
+            {
+                return ApiResponse<CaseDto>.Fail(
+                    $"Required documents must be verified before document approval: {string.Join(", ", missingDocuments)}.");
+            }
+        }
+
+        ScoreResult? eligibilityScore = null;
+        if (step == CaseApprovalStep.Eligibility)
+        {
+            var score = await scoringService.CalculateAsync(caseId, cancellationToken);
+            if (score is null || score.SubmissionCycleId != caseEntity.CurrentSubmissionCycleId)
+            {
+                return ApiResponse<CaseDto>.Fail("A current-cycle eligibility recommendation is required.");
+            }
+
+            eligibilityScore = await scoreResults.GetLatestByCaseAsync(caseId, cancellationToken);
+            if (eligibilityScore is null ||
+                eligibilityScore.SubmissionCycleId != caseEntity.CurrentSubmissionCycleId ||
+                eligibilityScore.EligibilityRecommendation is null)
+            {
+                return ApiResponse<CaseDto>.Fail("A current-cycle eligibility recommendation is required.");
+            }
+
+            if (eligibilityScore.EligibilityRecommendation == EligibilityRecommendation.RequiresReview &&
+                decision != CaseApprovalDecision.Rejected)
+            {
+                return ApiResponse<CaseDto>.Fail("Cases requiring review must be returned for correction.");
+            }
+
+            if (eligibilityScore.EligibilityRecommendation == EligibilityRecommendation.RecommendedNotEligible &&
+                decision == CaseApprovalDecision.Approved &&
+                string.IsNullOrWhiteSpace(request.Comment))
+            {
+                return ApiResponse<CaseDto>.Fail("A reason is required to override a not-eligible recommendation.");
+            }
+        }
+
         var now = DateTime.UtcNow;
         var approval = new CaseApproval
         {
             Id = Guid.NewGuid(),
             CaseId = caseEntity.Id,
+            SubmissionCycleId = caseEntity.CurrentSubmissionCycleId,
+            ScoreResultId = eligibilityScore?.Id,
+            EligibilityRecommendation = eligibilityScore?.EligibilityRecommendation,
             ActorId = actorId,
             Step = step,
             Decision = decision,
@@ -362,6 +454,7 @@ public sealed class CaseService(
 
         var now = DateTime.UtcNow;
         caseEntity.VerifiedAt = null;
+        caseEntity.CurrentSubmissionCycleId = Guid.NewGuid();
         await TransitionStatusAsync(caseEntity, CaseStatus.Draft, userId, "Returned to Draft for correction.", now, cancellationToken);
 
         await caseRepository.SaveChangesAsync(cancellationToken);
@@ -390,7 +483,30 @@ public sealed class CaseService(
         await TransitionStatusAsync(caseEntity, CaseStatus.Withdrawn, userId, request.Comment, now, cancellationToken);
 
         await caseRepository.SaveChangesAsync(cancellationToken);
-        return ApiResponse<CaseDto>.Ok(MapCase(caseEntity, CaseView.Owner));
+
+        var dto = MapCase(caseEntity, CaseView.Owner);
+        if (releases is null)
+        {
+            return ApiResponse<CaseDto>.Ok(dto);
+        }
+
+        try
+        {
+            // Reverses only outstanding, unconsumed allocations and cancels open payouts. The
+            // withdrawal itself is already committed, so a release failure is reported instead of
+            // failing the withdrawal.
+            await releases.ReleaseCaseWithdrawalAsync(caseEntity.Id, cancellationToken);
+            return ApiResponse<CaseDto>.Ok(dto);
+        }
+        catch (Exception)
+        {
+            return new ApiResponse<CaseDto>
+            {
+                Succeeded = true,
+                Data = dto,
+                Message = "The case was withdrawn, but releasing its allocations requires attention."
+            };
+        }
     }
 
     public async Task<ApiResponse<CaseDto>> CloseAfterFinalPayoutAsync(Guid caseId, string actorId, CancellationToken cancellationToken = default)
@@ -404,6 +520,12 @@ public sealed class CaseService(
         if (caseEntity is null)
         {
             return ApiResponse<CaseDto>.Fail("Case not found.");
+        }
+
+        if (caseEntity.Status == CaseStatus.Closed &&
+            HasApproval(caseEntity, CaseApprovalStep.Eligibility, CaseApprovalDecision.Approved))
+        {
+            return ApiResponse<CaseDto>.Ok(MapCase(caseEntity, CaseView.Manager));
         }
 
         if (caseEntity.Status != CaseStatus.Verified)
@@ -474,8 +596,13 @@ public sealed class CaseService(
 
     private static string? ValidateApprovalStep(Case caseEntity, string step, string actorId)
     {
+        if (caseEntity.CurrentSubmissionCycleId is null)
+        {
+            return "A stable submission cycle is required before recording approval.";
+        }
+
         var currentApprovals = caseEntity.Approvals
-            .Where(approval => approval.DecidedAt >= (caseEntity.SubmittedAt ?? DateTime.MinValue))
+            .Where(approval => approval.SubmissionCycleId == caseEntity.CurrentSubmissionCycleId)
             .ToList();
 
         if (currentApprovals.Any(approval => approval.ActorId == actorId && approval.Step != step))
@@ -505,8 +632,9 @@ public sealed class CaseService(
     }
 
     private static bool HasApproval(Case caseEntity, string step, string decision) =>
+        caseEntity.CurrentSubmissionCycleId is not null &&
         caseEntity.Approvals.Any(approval =>
-            approval.DecidedAt >= (caseEntity.SubmittedAt ?? DateTime.MinValue) &&
+            approval.SubmissionCycleId == caseEntity.CurrentSubmissionCycleId &&
             approval.Step == step &&
             approval.Decision == decision);
 
@@ -594,6 +722,13 @@ public sealed class CaseService(
             return "ProviderStatus, DisabilitySeverity and HomeCondition are required.";
         }
 
+        if (request.NeedsIncomeProof is null ||
+            request.NeedsMedicalProof is null ||
+            request.NeedsHousingProof is null)
+        {
+            return "Income, Medical and Housing proof selections are required.";
+        }
+
         return null;
     }
 
@@ -610,7 +745,10 @@ public sealed class CaseService(
         MonthlyMedicalSpend = request.MonthlyMedicalSpend,
         SchoolAgeChildren = request.SchoolAgeChildren,
         ChildrenInSchool = request.ChildrenInSchool,
-        HomeCondition = request.HomeCondition.Trim()
+        HomeCondition = request.HomeCondition.Trim(),
+        NeedsIncomeProof = request.NeedsIncomeProof!.Value,
+        NeedsMedicalProof = request.NeedsMedicalProof!.Value,
+        NeedsHousingProof = request.NeedsHousingProof!.Value
     };
 
     private static void ApplySurvey(CaseSurvey entity, CaseSurveyRequest request)
@@ -627,6 +765,9 @@ public sealed class CaseService(
         entity.SchoolAgeChildren = request.SchoolAgeChildren;
         entity.ChildrenInSchool = request.ChildrenInSchool;
         entity.HomeCondition = request.HomeCondition.Trim();
+        entity.NeedsIncomeProof = request.NeedsIncomeProof!.Value;
+        entity.NeedsMedicalProof = request.NeedsMedicalProof!.Value;
+        entity.NeedsHousingProof = request.NeedsHousingProof!.Value;
     }
 
     private static CaseSurveyRequest MapSurveyRequest(CaseSurvey survey) => new()
@@ -642,7 +783,10 @@ public sealed class CaseService(
         MonthlyMedicalSpend = survey.MonthlyMedicalSpend,
         SchoolAgeChildren = survey.SchoolAgeChildren,
         ChildrenInSchool = survey.ChildrenInSchool,
-        HomeCondition = survey.HomeCondition
+        HomeCondition = survey.HomeCondition,
+        NeedsIncomeProof = survey.NeedsIncomeProof,
+        NeedsMedicalProof = survey.NeedsMedicalProof,
+        NeedsHousingProof = survey.NeedsHousingProof
     };
 
     private static CaseDto MapCase(Case caseEntity, CaseView view)
@@ -679,7 +823,10 @@ public sealed class CaseService(
                     MonthlyMedicalSpend = caseEntity.Survey.MonthlyMedicalSpend,
                     SchoolAgeChildren = caseEntity.Survey.SchoolAgeChildren,
                     ChildrenInSchool = caseEntity.Survey.ChildrenInSchool,
-                    HomeCondition = caseEntity.Survey.HomeCondition
+                    HomeCondition = caseEntity.Survey.HomeCondition,
+                    NeedsIncomeProof = caseEntity.Survey.NeedsIncomeProof,
+                    NeedsMedicalProof = caseEntity.Survey.NeedsMedicalProof,
+                    NeedsHousingProof = caseEntity.Survey.NeedsHousingProof
                 }
                 : null,
             Approvals = isOwnerView || view is CaseView.DocumentReviewer or CaseView.FieldOfficer
@@ -694,7 +841,12 @@ public sealed class CaseService(
                         Step = approval.Step,
                         Decision = approval.Decision,
                         Comment = isOwnerView ? approval.Comment : null,
-                        DecidedAt = approval.DecidedAt
+                        DecidedAt = approval.DecidedAt,
+                        SubmissionCycleId = view == CaseView.Manager ? approval.SubmissionCycleId : null,
+                        ScoreResultId = view == CaseView.Manager ? approval.ScoreResultId : null,
+                        EligibilityRecommendation = view == CaseView.Manager
+                            ? approval.EligibilityRecommendation
+                            : null
                     })
                     .ToList()
                 : null,

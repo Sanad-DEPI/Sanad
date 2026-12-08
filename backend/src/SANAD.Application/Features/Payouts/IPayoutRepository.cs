@@ -32,6 +32,16 @@ public interface IPayoutRepository
 
     Task AddApprovalAsync(PayoutApproval approval, CancellationToken cancellationToken = default);
 
+    /// <summary>The allocation amounts reserved to fund this payout.</summary>
+    Task<IReadOnlyList<PayoutAllocationSource>> GetAllocationSourcesAsync(
+        Guid payoutId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Records that the payout consumed the sourced allocation amounts.</summary>
+    Task AddAllocationConsumptionsAsync(
+        IReadOnlyCollection<AllocationConsumption> consumptions,
+        CancellationToken cancellationToken = default);
+
     Task AddLedgerEntryAsync(LedgerEntry entry, CancellationToken cancellationToken = default);
 
     Task SaveChangesAsync(CancellationToken cancellationToken = default);

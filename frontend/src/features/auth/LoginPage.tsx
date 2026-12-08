@@ -104,6 +104,9 @@ export function LoginPage() {
         <p className="auth-switch">
           ليس لديك حساب؟ <Link to="/register">إنشاء حساب</Link>
         </p>
+        <p className="auth-switch">
+          لا تريد حسابًا؟ <Link to="/donate/guest">تبرع كزائر</Link>
+        </p>
       </section>
     </div>
   )

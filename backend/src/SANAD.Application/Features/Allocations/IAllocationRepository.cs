@@ -9,6 +9,8 @@ public interface IAllocationRepository
 
     Task<IReadOnlyList<OpenNeed>> GetOpenNeedsAsync(CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<PayoutFundingRequest>> GetPayoutFundingRequestsAsync(CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<DonationAllocation>> GetAsync(
         Guid? caseId,
         int page,
@@ -23,6 +25,26 @@ public interface IAllocationRepository
         IReadOnlyList<PlannedAllocation> plan,
         DateTime now,
         CancellationToken cancellationToken = default);
+
+    Task<SpecificNeed?> GetSpecificNeedAsync(Guid needId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<AvailableAllocationBalance>> GetAvailableNeedAllocationsAsync(
+        Guid caseId,
+        Guid needId,
+        Guid? excludedPurchaseId = null,
+        CancellationToken cancellationToken = default);
+
+    Task AddNeedPurchaseAsync(SpecificNeedPurchase purchase, CancellationToken cancellationToken = default);
+
+    Task<SpecificNeedPurchase?> GetNeedPurchaseAsync(Guid purchaseId, CancellationToken cancellationToken = default);
+
+    Task<decimal> GetCompletedNeedPurchaseAmountAsync(Guid needId, CancellationToken cancellationToken = default);
+
+    Task AddAllocationConsumptionsAsync(
+        IReadOnlyCollection<AllocationConsumption> consumptions,
+        CancellationToken cancellationToken = default);
+
+    Task SaveChangesAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Runs the work in one serializable transaction, or just runs it where there are none.</summary>
     Task<T> InSerializableTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default);

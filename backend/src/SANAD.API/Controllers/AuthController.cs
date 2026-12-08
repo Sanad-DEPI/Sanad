@@ -50,6 +50,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
     [HttpPost("refresh")]
     [EnableRateLimiting("login")]
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Refresh(
@@ -68,6 +69,7 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
     [HttpPost("logout")]
     [EnableRateLimiting("login")]
     [ProducesResponseType(typeof(ApiResponse<string>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Logout(
         [FromBody] LogoutRequest request,

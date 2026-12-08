@@ -14,7 +14,10 @@ public static class NotificationChannel
 {
     public const string Email = "Email";
     public const string Sms = "SMS";
-    public static readonly string[] All = [Email, Sms];
+
+    /// <summary>Inbox-only copy. It is never sent to an external provider.</summary>
+    public const string InApp = "InApp";
+    public static readonly string[] All = [Email, Sms, InApp];
 }
 
 public static class NotificationStatus

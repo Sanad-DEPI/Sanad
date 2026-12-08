@@ -5,5 +5,7 @@ public enum DonationStatus
     Pending,
     Succeeded,
     Failed,
-    Refunded
+    Refunded,
+    RefundPending,
+    RefundReview
 }

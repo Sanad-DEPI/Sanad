@@ -3,14 +3,19 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SANAD.API.Authorization;
 using SANAD.Application.Common;
+using SANAD.Application.Features.Audit;
 using SANAD.Application.Features.Cases;
+using SANAD.Application.Features.Module5;
 using SANAD.Domain.Constants;
 
 namespace SANAD.API.Controllers;
 
 [ApiController]
 [Route("api/cases")]
-public sealed class CasesController(ICaseService caseService) : ControllerBase
+public sealed class CasesController(
+    ICaseService caseService,
+    IAuditTrail auditTrail,
+    IBusinessNotificationPublisher? notifications = null) : ControllerBase
 {
     private const string StaffCaseRoles =
         $"{AppRoles.Manager},{AppRoles.DocumentReviewer},{AppRoles.FieldOfficer}";
@@ -42,7 +47,8 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
             return BadRequest(result);
         }
 
-        return Created($"/api/cases/{result.Data!.Id}", result);
+        await AuditAsync(userId, AuditActions.CaseCreated, result.Data!.Id, null, cancellationToken);
+        return Created($"/api/cases/{result.Data.Id}", result);
     }
 
     /// <summary>
@@ -111,6 +117,8 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     [HttpPost("{id:guid}/submit")]
     [Authorize(Roles = AppRoles.Beneficiary, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> SubmitCaseAsync(
         [FromRoute] Guid id,
         CancellationToken cancellationToken)
@@ -122,6 +130,12 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
         }
 
         var result = await caseService.SubmitCaseAsync(id, userId, cancellationToken);
+        if (result.Succeeded)
+        {
+            await AuditAsync(userId, AuditActions.CaseSubmitted, id, null, cancellationToken);
+            await NotifyStatusAsync(result);
+        }
+
         return CaseResult(result);
     }
 
@@ -132,6 +146,8 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     [HttpPut("{id:guid}/survey")]
     [Authorize(Roles = SurveyEditorRoles, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdateSurveyAsync(
         [FromRoute] Guid id,
         [FromBody] UpdateCaseSurveyRequest request,
@@ -144,6 +160,11 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
         }
 
         var result = await caseService.UpdateSurveyAsync(id, userId, GetRoles(), request, cancellationToken);
+        if (result.Succeeded)
+        {
+            await AuditAsync(userId, AuditActions.CaseSurveyUpdated, id, null, cancellationToken);
+        }
+
         return CaseResult(result);
     }
 
@@ -154,6 +175,8 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     [HttpPost("{id:guid}/approvals")]
     [Authorize(Roles = StaffCaseRoles, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RecordApprovalAsync(
         [FromRoute] Guid id,
         [FromBody] CaseApprovalRequest request,
@@ -175,6 +198,18 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
             decisionRequest,
             cancellationToken);
 
+        if (result.Succeeded)
+        {
+            // The outcome captures the step and decision (approved/rejected), never the comment text.
+            await AuditAsync(
+                userId,
+                AuditActions.CaseApprovalRecorded,
+                id,
+                $"{request.Step}:{request.Decision}",
+                cancellationToken);
+            await NotifyStatusAsync(result);
+        }
+
         return CaseResult(result);
     }
 
@@ -184,6 +219,8 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     [HttpPost("{id:guid}/return-to-draft")]
     [Authorize(Roles = AppRoles.Beneficiary, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ReturnToDraftAsync(
         [FromRoute] Guid id,
         CancellationToken cancellationToken)
@@ -195,6 +232,12 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
         }
 
         var result = await caseService.ReturnToDraftAsync(id, userId, cancellationToken);
+        if (result.Succeeded)
+        {
+            await AuditAsync(userId, AuditActions.CaseReturnedToDraft, id, null, cancellationToken);
+            await NotifyStatusAsync(result);
+        }
+
         return CaseResult(result);
     }
 
@@ -204,6 +247,8 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     [HttpPost("{id:guid}/withdraw")]
     [Authorize(Roles = AppRoles.Beneficiary, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> WithdrawCaseAsync(
         [FromRoute] Guid id,
         [FromBody] CaseDecisionRequest request,
@@ -216,8 +261,33 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
         }
 
         var result = await caseService.WithdrawCaseAsync(id, userId, request, cancellationToken);
+        if (result.Succeeded)
+        {
+            await AuditAsync(userId, AuditActions.CaseWithdrawn, id, null, cancellationToken);
+            await NotifyStatusAsync(result);
+        }
+
         return CaseResult(result);
     }
+
+    private Task NotifyStatusAsync(ApiResponse<CaseDto> result) =>
+        notifications is null || result.Data is null
+            ? Task.CompletedTask
+            : notifications.CaseStatusChangedAsync(result.Data.Id, result.Data.Status);
+
+    private Task AuditAsync(
+        string actorId,
+        string action,
+        Guid caseId,
+        string? outcome,
+        CancellationToken cancellationToken) =>
+        auditTrail.RecordAsync(
+            actorId,
+            action,
+            AuditEntityNames.Case,
+            caseId.ToString(),
+            outcome,
+            cancellationToken);
 
     private IActionResult CaseResult(ApiResponse<CaseDto> result)
     {

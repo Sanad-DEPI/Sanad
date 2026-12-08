@@ -22,13 +22,23 @@ import { HomeRedirect } from './HomeRedirect'
 import { AppLayout } from '../layouts/AppLayout'
 import { ScoringRulesPage } from '../features/scoring/ScoringRulesPage'
 import { ReviewerCasePage } from '../features/documents/ReviewerCasePage'
+import { AuditLogsPage } from '../features/audit/AuditLogsPage'
+import { NotificationsPage } from '../features/notifications/NotificationsPage'
 import { FieldOfficerNeedsPage } from '../features/needs/FieldOfficerNeedsPage'
+import { DonatePage } from '../features/donations/DonatePage'
+import { MyDonationsPage } from '../features/donations/MyDonationsPage'
+import { DonationsAdminPage } from '../features/donations/DonationsAdminPage'
+import { GuestDonatePage } from '../features/donations/GuestDonatePage'
+import { ReceiptPage } from '../features/donations/ReceiptPage'
+import { StaffAdminPage } from '../features/admin/StaffAdminPage'
 
 export default function App() {
   return (
     <Routes>
       <Route path="login" element={<LoginPage />} />
       <Route path="register" element={<RegistrationPage />} />
+      <Route path="donate/guest" element={<GuestDonatePage />} />
+      <Route path="receipts/guest/:donationId" element={<ReceiptPage guest />} />
 
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
@@ -62,6 +72,26 @@ export default function App() {
             />
             <Route path="manager" element={<RoleRoute roles={[AppRoles.Manager]}><ManagerPage /></RoleRoute>} />
             <Route
+              path="donate"
+              element={<RoleRoute roles={[AppRoles.Donor]}><DonatePage /></RoleRoute>}
+            />
+            <Route
+              path="donor/donations"
+              element={<RoleRoute roles={[AppRoles.Donor]}><MyDonationsPage /></RoleRoute>}
+            />
+            <Route
+              path="donor/donations/:donationId/receipt"
+              element={<RoleRoute roles={[AppRoles.Donor]}><ReceiptPage /></RoleRoute>}
+            />
+            <Route
+              path="admin/staff"
+              element={<RoleRoute roles={[AppRoles.SuperAdmin]}><StaffAdminPage /></RoleRoute>}
+            />
+            <Route
+              path="donations"
+              element={<RoleRoute roles={[AppRoles.Manager, AppRoles.Treasurer]}><DonationsAdminPage /></RoleRoute>}
+            />
+            <Route
               path="payouts"
               element={<RoleRoute roles={[AppRoles.Manager, AppRoles.PayoutAuditor, AppRoles.Treasurer]}><PayoutsPage /></RoleRoute>}
             />
@@ -69,9 +99,17 @@ export default function App() {
               path="manager/families/:familyId"
               element={<RoleRoute roles={[AppRoles.Manager]}><StaffFamilyDetailsPage /></RoleRoute>}
             />
-	    <Route
+	                <Route
               path="scoring-rules"
-              element={<RoleRoute roles={[AppRoles.SuperAdmin]}><ScoringRulesPage /></RoleRoute>}
+              element={<RoleRoute roles={[AppRoles.Manager, AppRoles.Auditor]}><ScoringRulesPage /></RoleRoute>}
+            />
+            <Route
+              path="audit-logs"
+              element={<RoleRoute roles={[AppRoles.Manager, AppRoles.Auditor]}><AuditLogsPage /></RoleRoute>}
+            />
+            <Route
+              path="notifications"
+              element={<RoleRoute roles={[AppRoles.Beneficiary, AppRoles.Donor, AppRoles.Manager, AppRoles.Auditor, AppRoles.DocumentReviewer, AppRoles.FieldOfficer, AppRoles.PayoutAuditor, AppRoles.Treasurer, AppRoles.SuperAdmin]}><NotificationsPage /></RoleRoute>}
             />
             <Route
               path="reviewer/families"

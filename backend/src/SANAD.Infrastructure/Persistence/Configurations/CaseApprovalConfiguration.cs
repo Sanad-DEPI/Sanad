@@ -18,6 +18,12 @@ public sealed class CaseApprovalConfiguration : IEntityTypeConfiguration<CaseApp
             table.HasCheckConstraint(
                 "CK_CaseApprovals_Decision",
                 $"[Decision] IN ({In(CaseApprovalDecision.All)})");
+            table.HasCheckConstraint(
+                "CK_CaseApprovals_EligibilityEvidence",
+                "([ScoreResultId] IS NULL AND [EligibilityRecommendation] IS NULL) OR ([Step] = 'Eligibility' AND [ScoreResultId] IS NOT NULL AND [EligibilityRecommendation] IS NOT NULL)");
+            table.HasCheckConstraint(
+                "CK_CaseApprovals_EligibilityRecommendation",
+                $"[EligibilityRecommendation] IS NULL OR [EligibilityRecommendation] IN ({In(EligibilityRecommendation.All)})");
         });
 
         builder.HasKey(approval => approval.Id);
@@ -38,12 +44,25 @@ public sealed class CaseApprovalConfiguration : IEntityTypeConfiguration<CaseApp
             .IsRequired(false)
             .HasMaxLength(1000);
 
+        builder.Property(approval => approval.SubmissionCycleId).IsRequired(false);
+        builder.Property(approval => approval.ScoreResultId).IsRequired(false);
+        builder.Property(approval => approval.EligibilityRecommendation).IsRequired(false).HasMaxLength(40);
+
         builder.HasIndex(approval => approval.CaseId);
+        builder.HasIndex(approval => new { approval.CaseId, approval.SubmissionCycleId, approval.Step })
+            .IsUnique()
+            .HasFilter("[SubmissionCycleId] IS NOT NULL");
 
         builder.HasOne(approval => approval.Case)
             .WithMany(caseEntity => caseEntity.Approvals)
             .HasForeignKey(approval => approval.CaseId)
             .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ScoreResult>()
+            .WithMany()
+            .HasForeignKey(approval => approval.ScoreResultId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<ApplicationUser>()

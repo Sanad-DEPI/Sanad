@@ -21,6 +21,7 @@ public class ScoringServiceTests
             CreatedByUserId = "user-1",
             Status = CaseStatus.Verified,
             SubmittedAt = Now.UtcDateTime.AddDays(-submittedDaysAgo),
+            CurrentSubmissionCycleId = Guid.NewGuid(),
             PausedDays = pausedDays,
             Survey = new CaseSurvey
             {
@@ -39,8 +40,8 @@ public class ScoringServiceTests
             }
         };
 
-    private Task AddActiveRuleSetAsync() =>
-        _ruleSets.AddAndActivateAsync(new ScoringRuleSet
+    private Task AddActiveRuleSetAsync(string pointTablesJson = "{}") =>
+        _ruleSets.AddDraftAsync(new ScoringRuleSet
         {
             Id = Guid.NewGuid(),
             Version = 1,
@@ -51,8 +52,13 @@ public class ScoringServiceTests
             PovertyThreshold = 2000m,
             WaitLambda = 0.30m,
             WaitMaxDays = 60,
-            PointTablesJson = "{}",
+            BaseScoreThreshold = 50m,
+            PointTablesJson = pointTablesJson,
             IsActive = true,
+            ApprovedById = "manager-1",
+            ApprovedAt = Now.UtcDateTime,
+            ActivatedById = "manager-1",
+            ActivatedAt = Now.UtcDateTime,
             CreatedById = "admin-1",
             CreatedAt = Now.UtcDateTime
         });
@@ -79,6 +85,8 @@ public class ScoringServiceTests
         Assert.Equal(1.1500m, result.WaitFactor);
         Assert.Equal(67.06m, result.PriorityScore);
         Assert.Equal(PriorityBand.High, result.PriorityBand);
+        Assert.Equal(EligibilityRecommendation.RecommendedEligible, result.EligibilityRecommendation);
+        Assert.Equal(50m, result.EligibilityThreshold);
         Assert.Single(_results.Items);
     }
 
@@ -124,6 +132,62 @@ public class ScoringServiceTests
     }
 
     [Fact]
+    public async Task Recalculate_RequiresReasonAndAppendsHistoryEvenWhenOutcomeIsUnchanged()
+    {
+        await AddActiveRuleSetAsync();
+        var caseEntity = VerifiedCase();
+        var service = CreateService(caseEntity);
+
+        await service.CalculateAsync(caseEntity.Id);
+        await service.RecalculateAsync(caseEntity.Id, "manager-1", "Manual review");
+
+        Assert.Equal(2, _results.Items.Count);
+        Assert.Equal(ScoreCalculationSource.Manual, _results.Items[1].CalculationSource);
+        Assert.Equal("manager-1", _results.Items[1].CalculatedById);
+        Assert.Equal("Manual review", _results.Items[1].RecalculationReason);
+    }
+
+    [Fact]
+    public async Task Calculate_InvalidSurveyInputs_ReturnsRequiresReviewWithoutPriority()
+    {
+        await AddActiveRuleSetAsync();
+        var caseEntity = VerifiedCase();
+        caseEntity.Survey!.MonthlyIncome = -1m;
+
+        var result = await CreateService(caseEntity).CalculateAsync(caseEntity.Id);
+
+        Assert.NotNull(result);
+        Assert.Equal(EligibilityRecommendation.RequiresReview, result.EligibilityRecommendation);
+        Assert.Null(result.BaseScore);
+        Assert.Null(result.PriorityScore);
+    }
+
+    [Fact]
+    public async Task Calculate_UsesConfiguredPointTables()
+    {
+        const string pointTables = """
+            {
+              "financial": {
+                "incomeWeight": 0,
+                "housingWeight": 1,
+                "housingPoints": {
+                  "Owned": 0,
+                  "Rented": 100,
+                  "NoStableHousing": 100
+                }
+              }
+            }
+            """;
+        await AddActiveRuleSetAsync(pointTables);
+        var caseEntity = VerifiedCase();
+
+        var result = await CreateService(caseEntity).CalculateAsync(caseEntity.Id);
+
+        Assert.NotNull(result);
+        Assert.Equal(100m, result.FinancialScore);
+    }
+
+    [Fact]
     public async Task Calculate_CaseNotFound_ReturnsNull()
     {
         await AddActiveRuleSetAsync();
@@ -154,15 +218,17 @@ public class ScoringServiceTests
     }
 
     [Fact]
-    public async Task Calculate_MoreChildrenInSchoolThanSchoolAge_IsRejected()
+    public async Task Calculate_MoreChildrenInSchoolThanSchoolAge_RequiresReview()
     {
         await AddActiveRuleSetAsync();
         var caseEntity = VerifiedCase(childrenInSchool: 5);
 
-        await Assert.ThrowsAnyAsync<ArgumentException>(
-            () => CreateService(caseEntity).CalculateAsync(caseEntity.Id));
+        var result = await CreateService(caseEntity).CalculateAsync(caseEntity.Id);
 
-        Assert.Empty(_results.Items);
+        Assert.NotNull(result);
+        Assert.Equal(EligibilityRecommendation.RequiresReview, result.EligibilityRecommendation);
+        Assert.Null(result.PriorityScore);
+        Assert.Single(_results.Items);
     }
 
     [Fact]

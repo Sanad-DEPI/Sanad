@@ -15,4 +15,18 @@ public interface IAllocationService
         int page,
         int pageSize,
         CancellationToken cancellationToken = default);
+
+    Task<ApiResponse<NeedPurchaseDto>> RequestNeedPurchaseAsync(
+        Guid needId,
+        string actorId,
+        IReadOnlyCollection<string> roles,
+        CreateNeedPurchaseRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResponse<NeedPurchaseDto>> CompleteNeedPurchaseAsync(
+        Guid purchaseId,
+        string actorId,
+        IReadOnlyCollection<string> roles,
+        string reference,
+        CancellationToken cancellationToken = default);
 }

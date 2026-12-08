@@ -11,6 +11,7 @@ import {
   createPayout,
   executePayout,
   listPayouts,
+  reconcilePayoutClosure,
   returnPayoutAudit,
   runAllocations,
 } from '../../services/payoutService'
@@ -138,6 +139,11 @@ export function PayoutsPage() {
     }
     setFieldError('')
     void run(() => executePayout(selected.id, reference), 'تم تنفيذ عملية الصرف.')
+  }
+
+  function handleReconcileClosure() {
+    if (!selected) return
+    void run(() => reconcilePayoutClosure(selected.id), 'تمت تسوية إغلاق الحالة.')
   }
 
   async function handleRunAllocations() {
@@ -346,6 +352,14 @@ export function PayoutsPage() {
             )}
           </dl>
 
+          {selected.requiresReconciliation && (
+            <Alert variant="info">
+              تم تنفيذ التحويل بنجاح، لكن إغلاق الحالة لم يكتمل. المبلغ محفوظ ولن يُنفَّذ التحويل مرة
+              أخرى؛ يلزم إعادة محاولة إغلاق الحالة فقط.
+              {selected.reconciliationReason ? ` (${selected.reconciliationReason})` : ''}
+            </Alert>
+          )}
+
           {selected.approvals.length > 0 && (
             <ul className="timeline">
               {selected.approvals.map((item) => (
@@ -408,7 +422,15 @@ export function PayoutsPage() {
             </>
           )}
 
-          {!action && (
+          {isManager && selected.requiresReconciliation && (
+            <div className="action-row">
+              <Button variant="accent" onClick={handleReconcileClosure} disabled={isBusy}>
+                إعادة محاولة إغلاق الحالة
+              </Button>
+            </div>
+          )}
+
+          {!action && !(isManager && selected.requiresReconciliation) && (
             <p className="muted">لا يوجد إجراء متاح لهذا الدور على هذه العملية في حالتها الحالية.</p>
           )}
         </Card>

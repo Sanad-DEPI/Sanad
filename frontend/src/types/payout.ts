@@ -32,6 +32,9 @@ export interface Payout {
   isFinal?: boolean
   createdAt: string
   executedAt: string | null
+  requiresReconciliation?: boolean
+  reconciliationReason?: string | null
+  reconciliationRequiredAt?: string | null
   approvals: PayoutApproval[]
 }
 

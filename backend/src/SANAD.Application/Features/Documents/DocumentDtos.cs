@@ -6,6 +6,8 @@ namespace SANAD.Application.Features.Documents;
 public sealed record DocumentDto(
     Guid Id,
     Guid CaseId,
+    Guid? FamilyMemberId,
+    Guid? ReplacesDocumentId,
     string Type,
     string Status,
     string FileHash,

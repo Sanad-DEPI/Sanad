@@ -50,6 +50,12 @@ export async function executePayout(id: string, reference: string): Promise<Payo
   return unwrapApiResponse(data, 'تعذر تنفيذ عملية الصرف.')
 }
 
+// Retries only the case-closure step of an executed final payout. The transfer is never repeated.
+export async function reconcilePayoutClosure(id: string): Promise<Payout> {
+  const { data } = await api.post<ApiResponse<Payout>>(`/payouts/${id}/reconcile-closure`)
+  return unwrapApiResponse(data, 'تعذرت معالجة إغلاق الحالة بعد الصرف.')
+}
+
 export async function runAllocations(): Promise<AllocationRunResult> {
   const { data } = await api.post<ApiResponse<AllocationRunResult>>('/allocations/run')
   return unwrapApiResponse(data, 'تعذر تشغيل التوزيع التلقائي.')

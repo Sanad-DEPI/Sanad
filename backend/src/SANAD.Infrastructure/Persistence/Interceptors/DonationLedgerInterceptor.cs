@@ -66,7 +66,7 @@ public sealed class DonationLedgerInterceptor : SaveChangesInterceptor
         return entry.State switch
         {
             EntityState.Added => status.CurrentValue == DonationStatus.Succeeded,
-            EntityState.Modified => status.OriginalValue != DonationStatus.Succeeded &&
+            EntityState.Modified => status.OriginalValue is DonationStatus.Pending or DonationStatus.Failed &&
                                     status.CurrentValue == DonationStatus.Succeeded,
             _ => false
         };

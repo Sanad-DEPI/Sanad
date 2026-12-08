@@ -70,8 +70,18 @@ public sealed class CaseConfiguration : IEntityTypeConfiguration<Case>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasQueryFilter(caseEntity => !caseEntity.IsDeleted);
+
+        // The one-active-case rule is also a database rule. The filtered unique index closes the
+        // race between two concurrent create or submit requests for the same family.
+        builder.HasIndex(caseEntity => caseEntity.FamilyId)
+            .IsUnique()
+            .HasDatabaseName("IX_Cases_FamilyId_ActiveUnique")
+            .HasFilter($"[Status] IN ({ActiveStatusValues()})");
     }
 
     private static string StatusValues() =>
         string.Join(", ", CaseStatus.All.Select(status => $"'{status}'"));
+
+    private static string ActiveStatusValues() =>
+        string.Join(", ", CaseStatus.Active.Select(status => $"'{status}'"));
 }

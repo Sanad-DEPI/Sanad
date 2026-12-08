@@ -8,9 +8,7 @@ public sealed class CreateFamilyMemberRequest
     [StringLength(200, ErrorMessage = "Full name cannot exceed 200 characters.")]
     public required string FullName { get; set; }
 
-    [Required(ErrorMessage = "National ID is required.")]
-    [RegularExpression(@"^[23]\d{13}$", ErrorMessage = "Egyptian National ID must be exactly 14 digits starting with 2 or 3.")]
-    public required string NationalId { get; set; }
+    public string? NationalId { get; set; }
 
     [Required(ErrorMessage = "Birth date is required.")]
     public required DateOnly BirthDate { get; set; }
@@ -24,4 +22,6 @@ public sealed class CreateFamilyMemberRequest
     public required string Relation { get; set; }
 
     public bool IsProvider { get; set; }
+
+    public bool IsHouseholdHead { get; set; }
 }

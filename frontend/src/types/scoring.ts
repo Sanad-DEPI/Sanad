@@ -8,8 +8,17 @@ export interface ScoringRuleSet {
   povertyThreshold: number
   waitLambda: number
   waitMaxDays: number
+  baseScoreThreshold: number
   pointTablesJson: string
   isActive: boolean
+  reviewedById: string | null
+  reviewedAt: string | null
+  reviewOutcome: string | null
+  reviewComments: string | null
+  approvedById: string | null
+  approvedAt: string | null
+  activatedById: string | null
+  activatedAt: string | null
   createdById: string
   createdAt: string
 }
@@ -24,3 +33,8 @@ export interface CreateScoringRuleSetRequest {
   waitMaxDays: number
   pointTablesJson: string
 }
+
+export const ScoringReviewOutcome = {
+  Approved: 'Approved',
+  Rejected: 'Rejected',
+} as const

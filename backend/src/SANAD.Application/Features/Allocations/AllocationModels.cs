@@ -18,4 +18,15 @@ public sealed record OpenNeed(
 
 public sealed record PrioritizedNeed(OpenNeed Need, decimal PriorityScore);
 
-public sealed record PlannedAllocation(Guid DonationId, Guid NeedId, Guid CaseId, decimal Amount);
+public sealed record PayoutFundingRequest(Guid PayoutId, Guid CaseId, decimal Amount, DateTime CreatedAt);
+
+public sealed record PrioritizedPayoutFunding(PayoutFundingRequest Payout, decimal PriorityScore);
+
+public sealed record PlannedAllocation(
+    Guid DonationId,
+    Guid? NeedId,
+    Guid CaseId,
+    decimal Amount,
+    Guid? PayoutId = null);
+
+public sealed record AllocationBalance(Guid AllocationId, Guid? NeedId, decimal Remaining, DateTime AllocatedAt);

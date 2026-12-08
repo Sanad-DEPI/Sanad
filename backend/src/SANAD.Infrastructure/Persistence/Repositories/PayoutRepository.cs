@@ -114,6 +114,21 @@ public sealed class PayoutRepository(AppDbContext context) : IPayoutRepository
         await context.PayoutApprovals.AddAsync(approval, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<PayoutAllocationSource>> GetAllocationSourcesAsync(
+        Guid payoutId,
+        CancellationToken cancellationToken = default) =>
+        await context.PayoutAllocationSources
+            .AsNoTracking()
+            .Where(source => source.PayoutId == payoutId)
+            .ToListAsync(cancellationToken);
+
+    public async Task AddAllocationConsumptionsAsync(
+        IReadOnlyCollection<AllocationConsumption> consumptions,
+        CancellationToken cancellationToken = default)
+    {
+        await context.AllocationConsumptions.AddRangeAsync(consumptions, cancellationToken);
+    }
+
     public async Task AddLedgerEntryAsync(LedgerEntry entry, CancellationToken cancellationToken = default)
     {
         await context.LedgerEntries.AddAsync(entry, cancellationToken);

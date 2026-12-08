@@ -18,8 +18,22 @@ public sealed class DocumentRepository(AppDbContext context) : IDocumentReposito
             .OrderBy(document => document.UploadedAt)
             .ToListAsync(cancellationToken);
 
-    public async Task<int> CountActiveByCaseAsync(Guid caseId, CancellationToken cancellationToken = default) =>
-        await Documents.CountAsync(document => document.CaseId == caseId, cancellationToken);
+    public async Task<int> CountCurrentByCaseAsync(Guid caseId, CancellationToken cancellationToken = default) =>
+        await Documents.CountAsync(
+            document => document.CaseId == caseId &&
+                        !Documents.Any(replacement => replacement.ReplacesDocumentId == document.Id),
+            cancellationToken);
+
+    public async Task<bool> IsFamilyMemberInCaseAsync(
+        Guid caseId,
+        Guid familyMemberId,
+        CancellationToken cancellationToken = default) =>
+        await context.Set<Case>().AnyAsync(
+            caseEntity => caseEntity.Id == caseId &&
+                          context.Set<FamilyMember>().Any(member =>
+                              member.Id == familyMemberId &&
+                              member.FamilyId == caseEntity.FamilyId),
+            cancellationToken);
 
     public async Task AddAsync(Document document, CancellationToken cancellationToken = default)
     {

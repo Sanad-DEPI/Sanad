@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SANAD.Application.Common;
+using SANAD.Application.Features.Audit;
 using SANAD.Application.Features.Payouts;
 using SANAD.Domain.Constants;
 
@@ -14,7 +15,9 @@ namespace SANAD.API.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/payouts")]
-public sealed class PayoutsController(IPayoutService payoutService) : ControllerBase
+public sealed class PayoutsController(
+    IPayoutService payoutService,
+    IAuditTrail auditTrail) : ControllerBase
 {
     private const string PayoutRoles = $"{AppRoles.Manager},{AppRoles.PayoutAuditor},{AppRoles.Treasurer}";
 
@@ -22,6 +25,7 @@ public sealed class PayoutsController(IPayoutService payoutService) : Controller
     [Authorize(Roles = AppRoles.Manager)]
     [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> CreateAsync(
         [FromBody] CreatePayoutRequest request,
         CancellationToken cancellationToken)
@@ -33,14 +37,22 @@ public sealed class PayoutsController(IPayoutService payoutService) : Controller
         }
 
         var result = await payoutService.CreateAsync(userId, request, cancellationToken);
-        return result.Succeeded
-            ? Created($"/api/payouts/{result.Data!.Id}", result)
-            : PayoutResult(result);
+        if (!result.Succeeded)
+        {
+            return PayoutResult(result);
+        }
+
+        await auditTrail.RecordAsync(
+            userId, AuditActions.PayoutCreated, AuditEntityNames.Payout,
+            result.Data!.Id.ToString(), "Requested", cancellationToken);
+
+        return Created($"/api/payouts/{result.Data.Id}", result);
     }
 
     [HttpGet]
     [Authorize(Roles = PayoutRoles)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<PayoutDto>>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<PayoutDto>>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetAsync(
         [FromQuery] string? status,
         [FromQuery] int page = 1,
@@ -62,47 +74,101 @@ public sealed class PayoutsController(IPayoutService payoutService) : Controller
 
     [HttpPost("{id:guid}/authorize")]
     [Authorize(Roles = AppRoles.Manager)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status404NotFound)]
     public Task<IActionResult> AuthorizeAsync(
         [FromRoute] Guid id,
         [FromBody] AuthorizePayoutRequest? request,
         CancellationToken cancellationToken) =>
-        ActAsync(userId => payoutService.AuthorizeAsync(id, userId, request ?? new AuthorizePayoutRequest(), cancellationToken));
+        ActAsync(
+            id,
+            AuditActions.PayoutAuthorized,
+            userId => payoutService.AuthorizeAsync(id, userId, request ?? new AuthorizePayoutRequest(), cancellationToken));
 
     [HttpPost("{id:guid}/audit/approve")]
     [Authorize(Roles = AppRoles.PayoutAuditor)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status404NotFound)]
     public Task<IActionResult> ApproveAuditAsync(
         [FromRoute] Guid id,
         [FromBody] PayoutDecisionRequest? request,
         CancellationToken cancellationToken) =>
-        ActAsync(userId => payoutService.ApproveAuditAsync(id, userId, request ?? new PayoutDecisionRequest(), cancellationToken));
+        ActAsync(
+            id,
+            AuditActions.PayoutAuditApproved,
+            userId => payoutService.ApproveAuditAsync(id, userId, request ?? new PayoutDecisionRequest(), cancellationToken));
 
     [HttpPost("{id:guid}/audit/return")]
     [Authorize(Roles = AppRoles.PayoutAuditor)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status404NotFound)]
     public Task<IActionResult> ReturnAuditAsync(
         [FromRoute] Guid id,
         [FromBody] PayoutDecisionRequest? request,
         CancellationToken cancellationToken) =>
-        ActAsync(userId => payoutService.ReturnAuditAsync(id, userId, request ?? new PayoutDecisionRequest(), cancellationToken));
+        ActAsync(
+            id,
+            AuditActions.PayoutAuditReturned,
+            userId => payoutService.ReturnAuditAsync(id, userId, request ?? new PayoutDecisionRequest(), cancellationToken));
 
     [HttpPost("{id:guid}/execute")]
     [Authorize(Roles = AppRoles.Treasurer)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status404NotFound)]
     public Task<IActionResult> ExecuteAsync(
         [FromRoute] Guid id,
         [FromBody] ExecutePayoutRequest request,
         CancellationToken cancellationToken) =>
-        ActAsync(userId => payoutService.ExecuteAsync(id, userId, request, cancellationToken));
+        ActAsync(
+            id,
+            AuditActions.PayoutExecuted,
+            userId => payoutService.ExecuteAsync(id, userId, request, cancellationToken));
 
     [HttpPost("{id:guid}/fail")]
     [Authorize(Roles = AppRoles.Treasurer)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status404NotFound)]
     public Task<IActionResult> MarkFailedAsync([FromRoute] Guid id, CancellationToken cancellationToken) =>
-        ActAsync(userId => payoutService.MarkFailedAsync(id, userId, cancellationToken));
+        ActAsync(
+            id,
+            AuditActions.PayoutFailed,
+            userId => payoutService.MarkFailedAsync(id, userId, cancellationToken));
+
+    /// <summary>
+    /// Retries only the case-closure step of an executed final payout whose closure failed.
+    /// The transfer is never executed again.
+    /// </summary>
+    [HttpPost("{id:guid}/reconcile-closure")]
+    [Authorize(Roles = AppRoles.Manager)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status404NotFound)]
+    public Task<IActionResult> ReconcileClosureAsync([FromRoute] Guid id, CancellationToken cancellationToken) =>
+        ActAsync(
+            id,
+            AuditActions.PayoutClosureReconciled,
+            userId => payoutService.ReconcileClosureAsync(id, userId, cancellationToken));
 
     [HttpPost("{id:guid}/retry")]
     [Authorize(Roles = AppRoles.Treasurer)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<PayoutDto>), StatusCodes.Status404NotFound)]
     public Task<IActionResult> RetryAsync([FromRoute] Guid id, CancellationToken cancellationToken) =>
-        ActAsync(userId => payoutService.RetryAsync(id, userId, cancellationToken));
+        ActAsync(
+            id,
+            AuditActions.PayoutRetried,
+            userId => payoutService.RetryAsync(id, userId, cancellationToken));
 
-    private async Task<IActionResult> ActAsync(Func<string, Task<ApiResponse<PayoutDto>>> action)
+    private async Task<IActionResult> ActAsync(
+        Guid payoutId,
+        string auditAction,
+        Func<string, Task<ApiResponse<PayoutDto>>> action)
     {
         var userId = GetUserId();
         if (userId is null)
@@ -110,7 +176,19 @@ public sealed class PayoutsController(IPayoutService payoutService) : Controller
             return Unauthorized(ApiResponse<PayoutDto>.Fail("Token has no valid user identifier."));
         }
 
-        return PayoutResult(await action(userId));
+        var result = await action(userId);
+        if (result.Succeeded)
+        {
+            await auditTrail.RecordAsync(
+                userId,
+                auditAction,
+                AuditEntityNames.Payout,
+                payoutId.ToString(),
+                result.Data?.Status,
+                CancellationToken.None);
+        }
+
+        return PayoutResult(result);
     }
 
     private IActionResult PayoutResult(ApiResponse<PayoutDto> result)

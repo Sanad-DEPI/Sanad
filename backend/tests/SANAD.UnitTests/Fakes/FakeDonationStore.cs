@@ -1,4 +1,5 @@
 using SANAD.Application.Features.Donations;
+using SANAD.Domain.Entities;
 using SANAD.Domain.Enums;
 using SANAD.Domain.Models;
 
@@ -10,13 +11,15 @@ public sealed class FakeDonationStore : IDonationStore
     public List<Donor> Donors { get; } = [];
     public List<Donation> Donations { get; } = [];
     public List<PaymentTransaction> Transactions { get; } = [];
+    public List<LedgerEntry> LedgerEntries { get; } = [];
+    public List<DonationRefundResolution> RefundResolutions { get; } = [];
     public int SaveCount { get; private set; }
 
     public Task<IReadOnlyList<DonationCategory>> ListCategoriesAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<DonationCategory>>(Categories.ToList());
 
-    public Task<DonationCategory?> GetCategoryAsync(Guid id, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Categories.FirstOrDefault(category => category.Id == id));
+    public Task<DonationCategory?> GetCategoryAsync(Guid? id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(id is null ? null : Categories.FirstOrDefault(category => category.Id == id.Value));
 
     public Task<Donor?> GetDonorByUserIdAsync(string userId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Donors.FirstOrDefault(donor => donor.UserId == userId));
@@ -45,6 +48,40 @@ public sealed class FakeDonationStore : IDonationStore
     public void AddDonation(Donation donation) => Donations.Add(donation);
 
     public void AddTransaction(PaymentTransaction transaction) => Transactions.Add(transaction);
+
+    public void AddLedgerEntry(LedgerEntry entry) => LedgerEntries.Add(entry);
+
+    public void AddRefundResolution(DonationRefundResolution resolution) => RefundResolutions.Add(resolution);
+
+    public Task<bool> HasRefundLedgerEntryAsync(Guid donationId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(LedgerEntries.Any(entry =>
+            entry.DonationId == donationId && entry.EntryType == LedgerEntryType.Refund));
+
+    public List<PaymentWebhookEvent> WebhookEvents { get; } = [];
+
+    public Task<bool> TryRecordWebhookEventAsync(
+        PaymentWebhookEvent webhookEvent,
+        CancellationToken cancellationToken = default)
+    {
+        // Mirrors the database unique index on (Gateway, GatewayRef, PayloadHash).
+        var duplicate = WebhookEvents.Any(item =>
+            item.Gateway == webhookEvent.Gateway &&
+            item.GatewayRef == webhookEvent.GatewayRef &&
+            item.PayloadHash == webhookEvent.PayloadHash);
+
+        if (duplicate)
+        {
+            return Task.FromResult(false);
+        }
+
+        WebhookEvents.Add(webhookEvent);
+        SaveCount++;
+        return Task.FromResult(true);
+    }
+
+    public Task<T> InSerializableTransactionAsync<T>(
+        Func<Task<T>> work,
+        CancellationToken cancellationToken = default) => work();
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {

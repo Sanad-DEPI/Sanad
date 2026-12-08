@@ -21,4 +21,10 @@ public interface IPayoutService
     Task<ApiResponse<PayoutDto>> MarkFailedAsync(Guid id, string actorId, CancellationToken cancellationToken = default);
 
     Task<ApiResponse<PayoutDto>> RetryAsync(Guid id, string actorId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retries the case-closure step of an executed payout that required reconciliation. It never
+    /// executes the payout again and never writes a second ledger entry.
+    /// </summary>
+    Task<ApiResponse<PayoutDto>> ReconcileClosureAsync(Guid id, string actorId, CancellationToken cancellationToken = default);
 }

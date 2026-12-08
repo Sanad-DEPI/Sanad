@@ -103,14 +103,35 @@ public class SpecificNeedServiceTests
     }
 
     [Fact]
-    public async Task List_ByReviewer_ReturnsCaseNeeds()
+    public async Task List_ByReviewer_IsDenied()
     {
         await _service.CreateAsync(_caseId, "fo1", Officer, Request());
 
+        // FR-ROLE-8: the reviewer must not receive needs-assessment or financial details.
         var result = await _service.ListAsync(_caseId, "rev1", Reviewer);
 
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task ReviewList_ByReviewer_ReturnsTheNeedWithoutFinancialFields()
+    {
+        await _service.CreateAsync(_caseId, "fo1", Officer, Request());
+
+        var result = await _service.ListForReviewAsync(_caseId, "rev1", Reviewer);
+
         Assert.True(result.Succeeded);
-        Assert.Single(result.Data!);
+        var need = Assert.Single(result.Data!);
+        Assert.Equal("Wheelchair", need.Description);
+        Assert.Equal(_caseId, need.CaseId);
+    }
+
+    [Fact]
+    public async Task ReviewList_ByFieldOfficer_IsDenied()
+    {
+        var result = await _service.ListForReviewAsync(_caseId, "fo1", Officer);
+
+        Assert.False(result.Succeeded);
     }
 
     private async Task<Guid> SeedNeedAsync()

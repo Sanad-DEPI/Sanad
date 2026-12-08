@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 using SANAD.Application.Features.ScoringRules;
 using SANAD.Domain.Entities;
 
@@ -8,11 +9,18 @@ public sealed class ScoringRuleSetRepository(AppDbContext context) : IScoringRul
 {
     private DbSet<ScoringRuleSet> RuleSets => context.Set<ScoringRuleSet>();
 
+    public Task<ScoringRuleSet?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        RuleSets.FirstOrDefaultAsync(ruleSet => ruleSet.Id == id, cancellationToken);
+
     public async Task<ScoringRuleSet?> GetActiveAsync(CancellationToken cancellationToken = default)
     {
         return await RuleSets
             .AsNoTracking()
-            .FirstOrDefaultAsync(ruleSet => ruleSet.IsActive, cancellationToken);
+            .FirstOrDefaultAsync(
+                ruleSet => ruleSet.IsActive &&
+                           ruleSet.ApprovedAt != null &&
+                           ruleSet.ActivatedAt != null,
+                cancellationToken);
     }
 
     public async Task<IReadOnlyList<ScoringRuleSet>> ListAsync(CancellationToken cancellationToken = default)
@@ -23,28 +31,42 @@ public sealed class ScoringRuleSetRepository(AppDbContext context) : IScoringRul
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<int> GetLatestVersionAsync(CancellationToken cancellationToken = default)
+    public async Task AddDraftAsync(ScoringRuleSet ruleSet, CancellationToken cancellationToken = default)
     {
-        return await RuleSets.MaxAsync(ruleSet => (int?)ruleSet.Version, cancellationToken) ?? 0;
-    }
-
-    public async Task AddAndActivateAsync(ScoringRuleSet ruleSet, CancellationToken cancellationToken = default)
-    {
-        // The in-memory test provider has no transactions; SQL Server does.
         await using var transaction = context.Database.IsRelational()
-            ? await context.Database.BeginTransactionAsync(cancellationToken)
+            ? await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
             : null;
 
-        // Deactivate the old rule set first, so the "only one active" unique index is never violated.
-        var previous = await RuleSets.Where(ruleSet => ruleSet.IsActive).ToListAsync(cancellationToken);
+        ruleSet.Version = (await RuleSets.MaxAsync(x => (int?)x.Version, cancellationToken) ?? 0) + 1;
+        RuleSets.Add(ruleSet);
+        await context.SaveChangesAsync(cancellationToken);
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        context.SaveChangesAsync(cancellationToken);
+
+    public async Task ActivateAsync(ScoringRuleSet ruleSet, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = context.Database.IsRelational()
+            ? await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
+
+        var previous = await RuleSets
+            .Where(item => item.IsActive && item.Id != ruleSet.Id)
+            .ToListAsync(cancellationToken);
+
         foreach (var item in previous)
         {
             item.IsActive = false;
         }
 
         await context.SaveChangesAsync(cancellationToken);
-
-        RuleSets.Add(ruleSet);
+        ruleSet.IsActive = true;
         await context.SaveChangesAsync(cancellationToken);
 
         if (transaction is not null)
