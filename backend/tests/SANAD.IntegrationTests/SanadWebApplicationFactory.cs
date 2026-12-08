@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SANAD.Infrastructure.Persistence;
 
@@ -54,6 +55,15 @@ public sealed class SanadWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseSetting("Seed:SuperAdminPassword", "Test@12345");
         builder.UseSetting("RateLimiting:Login:PermitLimit", _loginPermitLimit.ToString());
         builder.UseSetting("Payments:Fake:WebhookSecret", WebhookSecret);
+
+        builder.ConfigureAppConfiguration((_, configuration) =>
+        {
+            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Payments:Gateway"] = "Fake",
+                ["Payments:Fake:WebhookSecret"] = WebhookSecret
+            });
+        });
 
         builder.ConfigureTestServices(services =>
         {
