@@ -10,66 +10,6 @@ using SANAD.Infrastructure.Persistence;
 namespace SANAD.IntegrationTests;
 
 /// <summary>
-/// One isolated LocalDB database per test class, created from the real migrations. The database name
-/// contains a GUID, so no existing database is touched, and the fixture deletes only that database.
-/// When LocalDB is not installed the tests skip instead of failing.
-/// </summary>
-public sealed class SqlServerTestDatabase : IAsyncLifetime
-{
-    public const string MasterConnection =
-        @"Server=(localdb)\MSSQLLocalDB;Database=master;Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5";
-
-    public string DatabaseName { get; } = $"SanadRelationalTests_{Guid.NewGuid():N}";
-
-    public bool IsAvailable { get; private set; }
-
-    public string UnavailableReason { get; private set; } = string.Empty;
-
-    public async Task InitializeAsync()
-    {
-        try
-        {
-            await using var connection = new SqlConnection(MasterConnection);
-            await connection.OpenAsync();
-        }
-        catch (Exception exception)
-        {
-            UnavailableReason = exception.Message;
-            return;
-        }
-
-        await using (var db = CreateContext())
-        {
-            await db.Database.MigrateAsync();
-        }
-
-        IsAvailable = true;
-    }
-
-    public async Task DisposeAsync()
-    {
-        if (!IsAvailable)
-        {
-            return;
-        }
-
-        await using var db = CreateContext();
-        await db.Database.EnsureDeletedAsync();
-    }
-
-    public AppDbContext CreateContext()
-    {
-        var connectionString =
-            $@"Server=(localdb)\MSSQLLocalDB;Database={DatabaseName};Trusted_Connection=True;TrustServerCertificate=True;Connect Timeout=5";
-
-        return new AppDbContext(
-            new DbContextOptionsBuilder<AppDbContext>()
-                .UseSqlServer(connectionString)
-                .Options);
-    }
-}
-
-/// <summary>
 /// Relational checks that EF Core InMemory cannot perform: filtered unique indexes, check
 /// constraints, and transaction rollback on a real SQL Server schema built from the migrations.
 /// </summary>
@@ -266,7 +206,7 @@ public sealed class SqlServerRelationalTests(SqlServerTestDatabase database)
         if (!database.IsAvailable)
         {
             throw Xunit.Sdk.SkipException.ForSkip(
-                $"LocalDB is not available: {database.UnavailableReason}");
+                $"SQL Server is not available (set {SqlServerTestDatabase.ConnectionVariable} or install LocalDB): {database.UnavailableReason}");
         }
     }
 
