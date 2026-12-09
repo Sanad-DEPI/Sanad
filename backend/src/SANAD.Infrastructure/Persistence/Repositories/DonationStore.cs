@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SANAD.Application.Features.Donations;
 using SANAD.Domain.Enums;
@@ -91,19 +92,48 @@ public sealed class DonationStore(AppDbContext db) : IDonationStore
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception)
         {
-            // A concurrent delivery won the unique index. Drop only this insert and report the
-            // event as already processed; the caller's transaction stays usable.
             db.Entry(webhookEvent).State = EntityState.Detached;
+
+            if (IsDeadlock(exception))
+            {
+                throw new ConcurrentOperationException();
+            }
+
             return false;
         }
     }
 
-    public Task<T> InSerializableTransactionAsync<T>(
+    public async Task<T> InSerializableTransactionAsync<T>(
         Func<Task<T>> work,
-        CancellationToken cancellationToken = default) =>
-        db.ExecuteInSerializableTransactionAsync(work, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await db.ExecuteInSerializableTransactionAsync(work, cancellationToken);
+        }
+        catch (Exception exception) when (IsDeadlock(exception))
+        {
+            throw new ConcurrentOperationException();
+        }
+    }
+
+    private static bool IsDeadlock(Exception exception)
+    {
+        Exception? current = exception;
+        while (current is not null)
+        {
+            if (current is SqlException { Number: 1205 })
+            {
+                return true;
+            }
+
+            current = current.InnerException;
+        }
+
+        return false;
+    }
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
