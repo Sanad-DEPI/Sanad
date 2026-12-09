@@ -1,43 +1,56 @@
-import type { ApiResponse } from '../types/api'
-import type { AuthenticatedUser, LoginResponse, RegistrationResponse } from '../types/auth'
-import type { AppRole } from '../types/roles'
-import { api } from './api'
-import { clearAccessToken, setAccessToken } from './authStorage'
+import { api, http, refreshSession } from "./api";
+import type { CurrentUser, LoginResponse } from "../types/auth";
+import {
+  clearTokens,
+  getRefreshToken,
+  setAccessToken,
+  setRefreshToken,
+} from "./tokenStore";
 
-export async function register(
+export async function login(
   email: string,
   password: string,
-  accountType: Extract<AppRole, 'Beneficiary' | 'Donor'>,
-): Promise<RegistrationResponse> {
-  const { data } = await api.post<ApiResponse<RegistrationResponse>>('/auth/register', {
+): Promise<LoginResponse> {
+  const session = await http.post<LoginResponse>("/auth/login", {
     email,
     password,
-    accountType,
-  })
-
-  if (!data.succeeded || !data.data) {
-    throw new Error(data.message ?? 'تعذر إنشاء الحساب.')
-  }
-
-  return data.data
+  });
+  setAccessToken(session.token);
+  setRefreshToken(session.refreshToken);
+  return session;
 }
 
-export async function login(email: string, password: string): Promise<AuthenticatedUser> {
-  const { data } = await api.post<ApiResponse<LoginResponse>>('/auth/login', { email, password })
+/** Restores a session from the stored refresh token, or returns null. */
+export function restoreSession(): Promise<LoginResponse | null> {
+  return refreshSession();
+}
 
-  if (!data.succeeded || !data.data) {
-    throw new Error(data.message ?? 'تعذر تسجيل الدخول. حاول مرة أخرى.')
-  }
-
-  setAccessToken(data.data.token)
-  return {
-    email: data.data.email,
-    roles: [...data.data.roles],
-    expiresAtUtc: data.data.expiresAtUtc,
-    isOnboardingComplete: data.data.isOnboardingComplete,
+export async function logout(): Promise<void> {
+  const refreshToken = getRefreshToken();
+  try {
+    if (refreshToken) await api.post("/auth/logout", { refreshToken });
+  } catch {
+    // The local session is cleared regardless of the server response.
+  } finally {
+    clearTokens();
   }
 }
 
-export function logout(): void {
-  clearAccessToken()
+export function getCurrentUser(): Promise<CurrentUser> {
+  return http.get<CurrentUser>("/me");
+}
+
+export type PublicAccountType = "Donor" | "Beneficiary";
+
+/** Registers a Donor or Beneficiary account. The request body shape is unverified (no DTO in the upload). */
+export function register(
+  email: string,
+  password: string,
+  role: PublicAccountType,
+): Promise<unknown> {
+  return http.post("/auth/register", {
+    email,
+    password,
+    accountType: role,
+  });
 }

@@ -1,4 +1,4 @@
-// Keep these values aligned with backend/src/SANAD.Domain/Constants/AppRoles.cs.
+// Role names must match the backend AppRoles constants exactly.
 export const AppRoles = {
   Beneficiary: 'Beneficiary',
   Donor: 'Donor',
@@ -12,3 +12,5 @@ export const AppRoles = {
 } as const
 
 export type AppRole = (typeof AppRoles)[keyof typeof AppRoles]
+
+export const allRoles: AppRole[] = Object.values(AppRoles)

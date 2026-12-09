@@ -1,3 +1,6 @@
+import type { AppRole } from './roles'
+
+/** Body returned by POST /auth/login and POST /auth/refresh (inside the ApiResponse envelope). */
 export interface LoginResponse {
   token: string
   expiresAtUtc: string
@@ -5,25 +8,17 @@ export interface LoginResponse {
   refreshTokenExpiresAtUtc: string
   email: string
   roles: string[]
-  isOnboardingComplete: boolean
 }
 
-export interface AuthenticatedUser {
+export interface SessionUser {
   email: string
-  roles: string[]
+  roles: AppRole[]
   expiresAtUtc: string
-  isOnboardingComplete: boolean
 }
 
+/** Body returned by GET /me. Only fields confirmed so far are typed. */
 export interface CurrentUser {
   id: string
   email: string
   roles: string[]
-}
-
-export interface RegistrationResponse {
-  email: string
-  accountType: string
-  requiresEmailVerification: boolean
-  requiresFamilyOnboarding: boolean
 }
