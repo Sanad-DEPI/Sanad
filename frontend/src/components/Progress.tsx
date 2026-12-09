@@ -3,9 +3,14 @@ interface ProgressProps {
   max: number
   label: string
   caption?: string
+  formatPercent?: (percent: number) => string
 }
 
-export function Progress({ value, max, label, caption }: ProgressProps) {
+function defaultFormatPercent(percent: number) {
+  return `${percent.toLocaleString('ar-EG')}٪`
+}
+
+export function Progress({ value, max, label, caption, formatPercent = defaultFormatPercent }: ProgressProps) {
   const percent = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0
 
   return (
@@ -22,7 +27,7 @@ export function Progress({ value, max, label, caption }: ProgressProps) {
       </div>
       <div className="progress-meta">
         <span>{caption}</span>
-        <span>{percent.toLocaleString('ar-EG')}٪</span>
+        <span>{formatPercent(percent)}</span>
       </div>
     </div>
   )

@@ -4,16 +4,11 @@ interface FormFieldProps {
   value: string
   onChange: (value: string) => void
   error?: string
-  hint?: string
-  type?: 'text' | 'email' | 'password' | 'tel' | 'date' | 'number'
-  inputMode?: 'email' | 'numeric' | 'decimal' | 'tel' | 'text'
+  type?: 'text' | 'email' | 'password' | 'date' | 'tel'
   autoComplete?: string
-  min?: number | string
-  max?: number | string
-  step?: number
-  maxLength?: number
-  pattern?: string
   required?: boolean
+  inputMode?: 'text' | 'decimal' | 'numeric' | 'email'
+  hint?: string
 }
 
 export function FormField({
@@ -22,22 +17,12 @@ export function FormField({
   value,
   onChange,
   error,
-  hint,
   type = 'text',
-  inputMode,
   autoComplete,
-  min,
-  max,
-  step,
-  maxLength,
-  pattern,
   required = false,
+  inputMode,
+  hint,
 }: FormFieldProps) {
-  const describedBy = [
-    hint ? `${id}-hint` : '',
-    error ? `${id}-error` : '',
-  ].filter(Boolean).join(' ') || undefined
-
   return (
     <div className="form-field">
       <label htmlFor={id}>{label}</label>
@@ -45,21 +30,15 @@ export function FormField({
         id={id}
         name={id}
         type={type}
-        inputMode={inputMode}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        dir={type === 'email' || type === 'password' || type === 'number' || type === 'date' ? 'ltr' : 'auto'}
         autoComplete={autoComplete}
-        min={min}
-        max={max}
-        step={step}
-        maxLength={maxLength}
-        pattern={pattern}
         aria-invalid={Boolean(error)}
-        aria-describedby={describedBy}
         required={required}
+        inputMode={inputMode}
+        aria-describedby={[hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined}
       />
-      {hint && <span className="form-hint" id={`${id}-hint`}>{hint}</span>}
+      {hint && !error && <span className="muted" id={`${id}-hint`}>{hint}</span>}
       {error && (
         <span className="field-error" id={`${id}-error`}>
           {error}

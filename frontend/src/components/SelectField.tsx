@@ -1,4 +1,4 @@
-export interface SelectOption {
+interface Option {
   value: string
   label: string
 }
@@ -7,30 +7,15 @@ interface SelectFieldProps {
   id: string
   label: string
   value: string
-  options: readonly SelectOption[]
   onChange: (value: string) => void
-  placeholder: string
-  hint?: string
+  options: Option[]
+  placeholder?: string
   error?: string
   required?: boolean
+  hint?: string
 }
 
-export function SelectField({
-  id,
-  label,
-  value,
-  options,
-  onChange,
-  placeholder,
-  hint,
-  error,
-  required = false,
-}: SelectFieldProps) {
-  const describedBy = [
-    hint ? `${id}-hint` : '',
-    error ? `${id}-error` : '',
-  ].filter(Boolean).join(' ') || undefined
-
+export function SelectField({ id, label, value, onChange, options, placeholder, error, required, hint }: SelectFieldProps) {
   return (
     <div className="form-field">
       <label htmlFor={id}>{label}</label>
@@ -38,20 +23,24 @@ export function SelectField({
         id={id}
         name={id}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={Boolean(error)}
-        aria-describedby={describedBy}
         required={required}
+        aria-invalid={Boolean(error)}
+        aria-describedby={[hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined}
+        onChange={(event) => onChange(event.target.value)}
       >
-        <option value="" disabled>{placeholder}</option>
+        {placeholder !== undefined && <option value="">{placeholder}</option>}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
         ))}
       </select>
-      {hint && <span className="form-hint" id={`${id}-hint`}>{hint}</span>}
-      {error && <span className="field-error" id={`${id}-error`}>{error}</span>}
+      {hint && !error && <span className="muted" id={`${id}-hint`}>{hint}</span>}
+      {error && (
+        <span className="field-error" id={`${id}-error`}>
+          {error}
+        </span>
+      )}
     </div>
   )
 }

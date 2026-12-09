@@ -53,11 +53,21 @@ Applies to `frontend/`. Also follow the root `AGENTS.md`.
   Arabic frontend or duplicate Arabic strings/component implementations.
 - Preserve Unicode/Arabic text received from APIs. Do not assume Latin-only
   names, addresses, comments, reports, or identifiers.
-- English or additional-language support remains unresolved; do not add
-  translations or language selection without approval.
+- Arabic (default, RTL) and English (LTR) are both supported, approved by the
+  project lead. All user-facing text lives in `src/i18n/translations/ar.ts` and
+  `en.ts`; never hardcode UI strings in components. Read text with
+  `useTranslation()` from `src/i18n/languageContext.ts` and call `t('key')`.
+- Both dictionaries must have identical keys; `en.ts` is typed from `ar.ts`.
+- Numbers, money and dates must go through `formatNumber`, `formatCurrency` and
+  `formatDate` from `useTranslation()`: Arabic shows Arabic-Indic digits and
+  English shows Western digits. Never call `toLocaleString` directly.
+- The language provider sets `lang` and `dir` on `<html>` and stores the choice
+  in `localStorage` under `sanad.language`. Do not add other languages without
+  approval.
 
 ## Testing and validation
 - Vitest + React Testing Library for components, login flow, and protected routing.
 - Run `npm run build` and `npm test` before finishing UI work. Report what was actually run.
 - Do not add npm packages without justification. Do not initialize a second React app.
 - Coordinate shared API contract changes with the owning backend module; frontend route or role checks never replace backend authorization.
+- `three` is approved only for the home-page coin (`src/components/CoinScene.tsx`). Import it nowhere else, and keep it behind `React.lazy` so it stays out of the main bundle.
