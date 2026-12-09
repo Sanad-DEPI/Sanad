@@ -8,8 +8,10 @@ public interface IDocumentRepository
 
     Task<IReadOnlyList<Document>> ListByCaseAsync(Guid caseId, CancellationToken cancellationToken = default);
 
-    /// <summary>Number of non-deleted documents of the case (approved decision 17: max 10).</summary>
-    Task<int> CountActiveByCaseAsync(Guid caseId, CancellationToken cancellationToken = default);
+    /// <summary>Number of current documents after accounting for replacement history.</summary>
+    Task<int> CountCurrentByCaseAsync(Guid caseId, CancellationToken cancellationToken = default);
+
+    Task<bool> IsFamilyMemberInCaseAsync(Guid caseId, Guid familyMemberId, CancellationToken cancellationToken = default);
 
     Task AddAsync(Document document, CancellationToken cancellationToken = default);
 

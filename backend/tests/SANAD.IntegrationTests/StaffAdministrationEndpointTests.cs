@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -210,7 +210,7 @@ public sealed class StaffAdministrationEndpointTests(SanadWebApplicationFactory 
     }
 
     [Fact]
-    public async Task Mutations_AreUnavailableOutsideDevelopmentUntilAuditIsIntegrated()
+    public async Task Mutations_AreAvailableOutsideDevelopmentAndRecordAuditLog()
     {
         using var productionFactory = new SanadWebApplicationFactory("Production");
         using var client = productionFactory.CreateClient();
@@ -221,11 +221,12 @@ public sealed class StaffAdministrationEndpointTests(SanadWebApplicationFactory 
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
         Assert.NotNull(login?.Data);
 
+        var staffEmail = $"production-staff-{Guid.NewGuid():N}@example.test";
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/admin/staff")
         {
             Content = JsonContent.Create(new
             {
-                email = $"production-staff-{Guid.NewGuid():N}@example.test",
+                email = staffEmail,
                 password = "Staff@12345",
                 role = AppRoles.Manager
             })
@@ -235,8 +236,16 @@ public sealed class StaffAdministrationEndpointTests(SanadWebApplicationFactory 
             login.Data.Token);
 
         var response = await client.SendAsync(request);
+        var createdBody = await response.Content.ReadFromJsonAsync<ApiResponse<StaffAccountDto>>();
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(createdBody?.Data);
+
+        using var scope = productionFactory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var auditEntry = await db.Set<SANAD.Domain.Entities.AuditLog>()
+            .FirstOrDefaultAsync(x => x.EntityId == createdBody.Data.Id);
+        Assert.NotNull(auditEntry);
     }
 
     private async Task<string> SuperAdminTokenAsync()
@@ -265,3 +274,4 @@ public sealed class StaffAdministrationEndpointTests(SanadWebApplicationFactory 
         return body.Data;
     }
 }
+

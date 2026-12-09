@@ -16,12 +16,24 @@ public sealed class AppRolesTests
             AppRoles.DocumentReviewer,
             AppRoles.FieldOfficer,
             AppRoles.PayoutAuditor,
-            AppRoles.Treasurer
+            AppRoles.Treasurer,
+            AppRoles.Auditor
         };
 
         Assert.Equal(expected.Length, AppRoles.All.Length);
         Assert.All(expected, role => Assert.Contains(role, AppRoles.All));
         Assert.Equal(AppRoles.All.Length, AppRoles.All.Distinct().Count());
+    }
+
+    [Fact]
+    public void Auditor_IsAStaffRoleButNotAPublicOrPayoutRole()
+    {
+        Assert.Contains(AppRoles.Auditor, AppRoles.StaffAdministration);
+        Assert.DoesNotContain(AppRoles.Auditor, AppRoles.PublicRegistration);
+        Assert.NotEqual(AppRoles.PayoutAuditor, AppRoles.Auditor);
+        Assert.Contains(AppRoles.Manager, AppRoles.AuditLogReaders);
+        Assert.Contains(AppRoles.Auditor, AppRoles.AuditLogReaders);
+        Assert.DoesNotContain(AppRoles.PayoutAuditor, AppRoles.AuditLogReaders);
     }
 
     [Fact]

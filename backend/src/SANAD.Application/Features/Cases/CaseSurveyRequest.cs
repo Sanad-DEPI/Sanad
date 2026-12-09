@@ -36,4 +36,13 @@ public sealed class CaseSurveyRequest
     [Required]
     [MaxLength(500)]
     public required string HomeCondition { get; init; }
+
+    [Required]
+    public bool? NeedsIncomeProof { get; init; }
+
+    [Required]
+    public bool? NeedsMedicalProof { get; init; }
+
+    [Required]
+    public bool? NeedsHousingProof { get; init; }
 }

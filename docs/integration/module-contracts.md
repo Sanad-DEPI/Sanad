@@ -104,7 +104,7 @@ relationship as required.
 | Entity | Primary key | Foreign keys | Other attributes and constraints |
 | --- | --- | --- | --- |
 | `USER` | `Id` (`string`, Identity) | — | `Email` (`string`, unique), `PhoneNumber`, `FullName`, `IsActive`, `CreatedAt` |
-| `ROLE` | `Id` (`string`, Identity) | — | `Name` (`string`, unique; approved roles: `SuperAdmin`, `Manager`, `PayoutAuditor`, `Treasurer`, `DocumentReviewer`, `FieldOfficer`, `Donor`, `Beneficiary`) |
+| `ROLE` | `Id` (`string`, Identity) | — | `Name` (`string`, unique; approved roles: `SuperAdmin`, `Manager`, `PayoutAuditor`, `Treasurer`, `DocumentReviewer`, `FieldOfficer`, `Auditor`, `Donor`, `Beneficiary`) |
 | `USERROLE` | `UserId` + `RoleId` (`string`) | `UserId` → `USER`, `RoleId` → `ROLE` | Composite PK |
 | `DONOR` | `Id` (`guid`) | `UserId` → `USER` (`string`, unique), `DeletedById` → `USER` (`string`, nullable) | `PreferredChannel`, `OptOutNonEssential`, `IsDeleted`, `DeletedAt` (nullable) |
 | `FAMILY` | `Id` (`guid`) | `PrimaryBeneficiaryUserId` → `USER` (`string`, required, unique); `DeletedById` → `USER` (`string`, nullable) | `HeadFullNameEnc`, `AddressEnc`, `PhoneEnc`, `Governorate`, `CreatedAt`, `IsDeleted`, `DeletedAt` (nullable), `DeactivationReason` (`string`, nullable; required by application validation on deactivation, max 500; cleared on reactivation in the current implementation); exactly one primary Beneficiary account |
@@ -114,7 +114,7 @@ relationship as required.
 | `DOCUMENT` | `Id` (`guid`) | `CaseId` → `CASE`, `UploadedById` → `USER` (`string`), `DeletedById` → `USER` (`string`, nullable) | `Type` (five ERD values), `FilePath`, `FileHash`, `UploadedAt`, `IsDeleted`, `DeletedAt` (nullable) |
 | `CASESTATUSHISTORY` | `Id` (`guid`) | `CaseId` → `CASE`, `ReviewerId` → `USER` (`string`; records the transition actor) | `FromStatus`, `ToStatus`, `Reason`, `ChangedAt`; immutable historical record |
 | `CASEAPPROVAL` | `Id` (`guid`) | `CaseId` → `CASE`, `ActorId` → `USER` (`string`) | `Step` (`FieldAssessment`, `DocumentVerification`, `Eligibility`), `Decision` (`Approved`, `Rejected`), nullable `Comment`, `DecidedAt`; append-only decision history, separate from status history |
-| `SCORINGRULESET` | `Id` (`guid`) | `CreatedById` → `USER` (`string`) | `Version` (unique), `WeightFinancial`, `WeightSocial`, `WeightHealth`, `WeightEducation`, `PovertyThreshold`, `WaitLambda`, `WaitMaxDays`, `PointTablesJson`, `IsActive`, `CreatedAt`; deactivate instead of delete |
+| `SCORINGRULESET` | `Id` (`guid`) | `CreatedById` → `USER` (`string`), `ReviewedById` → `USER` (`string`, nullable), `ApprovedById` → `USER` (`string`, nullable), `ActivatedById` → `USER` (`string`, nullable) | `Version` (unique), `WeightFinancial`, `WeightSocial`, `WeightHealth`, `WeightEducation`, `PovertyThreshold`, `WaitLambda`, `WaitMaxDays`, `BaseScoreThreshold`, `PointTablesJson`, `IsActive`, `ReviewOutcome` (nullable `Approved`/`Rejected`), `ReviewComments` (nullable), `ReviewedAt`, `ApprovedAt`, `ActivatedAt`, `CreatedAt`; deactivate instead of delete; one active version at a time |
 | `SCORERESULT` | `Id` (`guid`) | `CaseId` → `CASE`, `RuleSetId` → `SCORINGRULESET` | `FinancialScore`, `SocialScore`, `HealthScore`, `EducationScore`, `BaseScore`, `WaitDays`, `WaitFactor`, `PriorityScore`, `PriorityBand`, `CalculatedAt` |
 | `SPECIFICNEED` | `Id` (`guid`) | `CaseId` → `CASE`, `ValuedById` → `USER` (`string`), `DeletedById` → `USER` (`string`, nullable) | `Description`, `Category`, `EstimatedPrice`, `FundedAmount`, `Status` (four ERD values), `CreatedAt`, `IsDeleted`, `DeletedAt` (nullable) |
 | `DONATIONCATEGORY` | `Id` (`guid`) | — | `Name` (`string`, unique; `Education` or `Health`), `IsActive`; general fund is not a category |
@@ -124,13 +124,13 @@ relationship as required.
 | `LEDGERENTRY` | `Id` (`guid`) | `DonationId` → `DONATION` (nullable), `AllocationId` → `DONATIONALLOCATION` (nullable), `PayoutId` → `PAYOUT` (nullable) | `EntryType` (five ERD values), `Amount`, `CreatedAt`; financial record, never physically deleted |
 | `PAYOUT` | `Id` (`guid`) | `CaseId` → `CASE` | `Amount`, `Status` (six ERD values), `Method` (three ERD values), `Reference`, `CreatedAt`, `ExecutedAt`; financial record, never physically deleted |
 | `PAYOUTAPPROVAL` | `Id` (`guid`) | `PayoutId` → `PAYOUT`, `ActorId` → `USER` (`string`) | `Step` (three ERD values), `Decision` (two ERD values), `Comment`, `DecidedAt`; immutable historical approval |
-| `NOTIFICATIONOUTBOX` | `Id` (`guid`) | `UserId` → `USER` (`string`, required), `DonationId` → `DONATION` (nullable), `PayoutId` → `PAYOUT` (nullable), `CaseId` → `CASE` (nullable), `SpecificNeedId` → `SPECIFICNEED` (nullable) | `Type` (five ERD values), `Channel` (two ERD values), `Subject`, `Body`, `Status` (three ERD values), `Attempts`, `CreatedAt`, `SentAt`; preserve delivery status/history |
+| `NOTIFICATIONOUTBOX` | `Id` (`guid`) | `UserId` → `USER` (`string`, required), `DonationId` → `DONATION` (nullable), `PayoutId` → `PAYOUT` (nullable), `CaseId` → `CASE` (nullable), `SpecificNeedId` → `SPECIFICNEED` (nullable) | `Type` (five ERD values), `Channel` (two ERD values), `Subject`, `Body`, `Status` (three ERD values), `Attempts`, `CreatedAt`, `SentAt`, `ReadAt` (nullable; in-app read state), `FailureReason` (nullable, max 1000), `LastAttemptAt` (nullable), `NextAttemptAt` (nullable; retry backoff/lease); preserve delivery status/history |
 | `REPORT` | `Id` (`guid`) | `GeneratedById` → `USER` (`string`), `DeletedById` → `USER` (`string`, nullable) | `ReportType`, `PeriodStart`, `PeriodEnd`, `FilePath`, `FileHash`, `CreatedAt`, `IsDeleted`, `DeletedAt` (nullable) |
 | `AUDITLOG` | `Id` (`guid`) | `UserId` → `USER` (`string`) | `Action`, `EntityName`, `EntityId`, `OldValue`, `NewValue`, `At`; append-only immutable record |
 
-The approved identity foundation recognizes exactly eight application roles:
+The approved identity foundation recognizes exactly nine application roles:
 `Beneficiary`, `Donor`, `SuperAdmin`, `Manager`, `DocumentReviewer`,
-`FieldOfficer`, `PayoutAuditor`, and `Treasurer`, matching
+`FieldOfficer`, `PayoutAuditor`, `Treasurer`, and `Auditor`, matching
 [`AppRoles.cs`](../../backend/src/SANAD.Domain/Constants/AppRoles.cs).
 
 The approved ERD now links `FAMILY.PrimaryBeneficiaryUserId` directly to the
@@ -488,6 +488,15 @@ Notification records are preserved with their delivery status/history; retention
 and archival policies will be defined separately. No delivery-attempt entity is
 introduced by this contract.
 
+Implementation of the approved notification decisions adds read state and retry
+fields to the same row instead of new entities: `ReadAt` (in-app read/unread),
+`FailureReason` (the meaningful dispatch failure, truncated to the column limit),
+`LastAttemptAt`, and `NextAttemptAt` (backoff and worker lease). `IsRead` is a
+computed property over `ReadAt`. Inbox queries filter by `UserId` in SQL; the
+API never fetches all rows and filters in memory. `IEmailSender` abstracts
+delivery with a mock sender only; `Email` is dispatched by the outbox worker and
+`SMS` remains an approved channel without a provider.
+
 ### Audit log integrity
 
 `AUDITLOG` intentionally keeps the generic `EntityName` and `EntityId` design;
@@ -497,6 +506,14 @@ business identifiers and string Identity identifiers. An index on
 `(EntityName, EntityId, At)` is recommended. Audit records are append-only
 through normal application operations, and `OldValue`/`NewValue` must not expose
 sensitive personal information unnecessarily.
+
+Implementation adds a database append-only trigger on `AUDITLOG`, a single
+application facade over the existing audit writer (no second mechanism), and one
+reader policy, `AuditLogAccess`, granted to `Manager` and `Auditor` only. Reads
+are exposed at `GET /api/admin/audit-logs` with optional `entityName`,
+`entityId`, `action`, `take`, and `skip` filters. Sensitive reads record that the
+access occurred; identifiers and short outcome tokens only are stored, never
+National IDs, passwords, document contents, or free-text personal data.
 Audit events may be generated by a user or by the system. `UserId` nullability
 remains unresolved until the requirements are reviewed; the ERD is not changed
 to resolve that question.
@@ -645,6 +662,9 @@ Infrastructure. Do not create classes in every layer automatically.
 - Retention periods and privacy erasure procedures for soft-deleted records,
   documents, notifications, reports, and audit values remain undefined.
 - Notification retention and archival policy remains undefined.
+- Audit-log retention and archival policy remains undefined; the implemented
+  trigger keeps audit rows append-only and indefinitely retained until a policy
+  is approved.
 - Audit actor nullability for system-generated events remains unresolved pending
   requirements review.
 - The exact database implementation of the same-case allocation rule and the

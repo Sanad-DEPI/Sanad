@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
@@ -17,8 +17,16 @@ using SANAD.Application.Features.Auth;
 using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.CurrentUser;
 using SANAD.Application.Features.Families;
+
+using SANAD.Application.Features.Allocations;
+using SANAD.Application.Features.Payouts;
+
+
 using SANAD.Application.Features.StaffAdministration;
+using SANAD.Infrastructure;
+
 using SANAD.Infrastructure.Configuration;
+using SANAD.Infrastructure.DependencyInjection;
 using SANAD.Infrastructure.Identity;
 using SANAD.Infrastructure.Persistence;
 using SANAD.Infrastructure.Persistence.Repositories;
@@ -42,6 +50,15 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new OpenApiInfo { Title = "SANAD API", Version = "v1" });
+    options.OperationFilter<SANAD.API.Swagger.EndpointSummaryOperationFilter>();
+    options.OperationFilter<SANAD.API.Swagger.AuthorizationResponsesOperationFilter>();
+
+    // The controller XML comments document each endpoint in the generated API description.
+    var xmlDocumentation = Path.Combine(AppContext.BaseDirectory, "SANAD.API.xml");
+    if (File.Exists(xmlDocumentation))
+    {
+        options.IncludeXmlComments(xmlDocumentation);
+    }
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Name = "Authorization",
@@ -65,10 +82,13 @@ builder.Services.AddSwaggerGen(options =>
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("ConnectionStrings:Default is not configured.");
-builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddDbContext<AppDbContext>((sp, options) =>
+{
+    options.UseSqlServer(connectionString);
+    options.AddInterceptors(sp.GetRequiredService<AuditLogAppendOnlyInterceptor>());
+});
+builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AppDbContext>());
 
-// AddIdentityCore registers password hashing, UserManager and RoleManager without
-// cookie authentication defaults, which would override the JWT default scheme.
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
 {
     options.User.RequireUniqueEmail = true;
@@ -129,6 +149,10 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         AuthorizationPolicies.CompletedBeneficiaryOnboarding,
         policy => policy.AddRequirements(new CompletedBeneficiaryOnboardingRequirement()));
+    // Audit log reads are approved for Manager and Auditor only. The Auditor gains nothing else.
+    options.AddPolicy(
+        AuthorizationPolicies.AuditLogAccess,
+        policy => policy.RequireRole(SANAD.Domain.Constants.AppRoles.AuditLogReaders));
 });
 builder.Services.AddScoped<IAuthorizationHandler, CompletedBeneficiaryOnboardingHandler>();
 
@@ -162,7 +186,6 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
-// Application services and their Infrastructure implementations.
 builder.Services.AddScoped<IIdentityService, IdentityService>();
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddScoped<IRefreshTokenStore, IdentityRefreshTokenStore>();
@@ -177,17 +200,37 @@ builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddSingleton<IEncryptionService, AesEncryptionService>();
 builder.Services.AddScoped<ICaseService, CaseService>();
 builder.Services.AddScoped<IFamilyService, FamilyService>();
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(
+    builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
+builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
+builder.Services.AddScoped<IPayoutService, PayoutService>();
+builder.Services.AddScoped<IAllocationRepository, AllocationRepository>();
+builder.Services.AddScoped<IAllocationService, AllocationService>();
+builder.Services.AddScoped<IAllocationReleaseService, AllocationReleaseService>();
+
+
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetRepository, SANAD.Infrastructure.Persistence.Repositories.ScoringRuleSetRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetService, SANAD.Application.Features.ScoringRules.ScoringRuleSetService>();
-builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
+builder.Services.AddHostedService<SANAD.Infrastructure.Services.ScoringRefreshWorker>();
+builder.Services.AddModule5Core(builder.Configuration);
+builder.Services.AddSingleton(
+builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
+builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
+builder.Services.AddScoped<IPayoutService, PayoutService>();
 builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentRepository, SANAD.Infrastructure.Persistence.Repositories.DocumentRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentService, SANAD.Application.Features.Documents.DocumentService>();
+builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentReadinessService, SANAD.Application.Features.Documents.DocumentReadinessService>();
 builder.Services.AddSingleton<SANAD.Application.Features.Documents.IFileStorage>(sp =>
     new SANAD.Infrastructure.Storage.LocalFileStorage(
         sp.GetRequiredService<IConfiguration>()["Storage:DocumentsRoot"]
         ?? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "sanad-files")));
+
+builder.Services.AddDonationsModule(builder.Configuration, builder.Environment);
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
@@ -220,7 +263,6 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHealthChecks("/health");
 
-// Roles are seeded in every environment. The initial Manager is development-only and opt-in.
 using (var scope = app.Services.CreateScope())
 {
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
@@ -249,7 +291,6 @@ using (var scope = app.Services.CreateScope())
 
 app.Run();
 
-// Required by WebApplicationFactory in integration tests.
 public partial class Program
 {
 }

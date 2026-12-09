@@ -54,9 +54,26 @@ public sealed class FamilyService(
         }
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var headMembers = request.Members.Where(member => member.IsHouseholdHead).ToList();
+        if (headMembers.Count != 1)
+        {
+            return ApiResponse<FamilyDto>.Fail("Exactly one household head must be included in the family members.");
+        }
+
+        if (!string.Equals(
+                headMembers[0].FullName.Trim(),
+                request.HeadFullName.Trim(),
+                StringComparison.Ordinal))
+        {
+            return ApiResponse<FamilyDto>.Fail("The household head name must match the selected family member.");
+        }
 
         // Check for duplicate National IDs within the request itself
-        var requestNationalIds = request.Members.Select(m => m.NationalId.Trim()).ToList();
+        var requestNationalIds = request.Members
+            .Select(member => member.NationalId?.Trim())
+            .Where(nationalId => !string.IsNullOrWhiteSpace(nationalId))
+            .Cast<string>()
+            .ToList();
         if (requestNationalIds.Distinct(StringComparer.OrdinalIgnoreCase).Count() != requestNationalIds.Count)
         {
             return ApiResponse<FamilyDto>.Fail("Duplicate National ID values detected within the submitted members list.");
@@ -71,23 +88,38 @@ public sealed class FamilyService(
                 return ApiResponse<FamilyDto>.Fail("Member birth date cannot be in the future.");
             }
 
-            var nationalIdHash = encryptionService.HashNationalId(memberReq.NationalId.Trim());
-            var isUnique = await familyRepository.IsNationalIdHashUniqueAsync(nationalIdHash, null, cancellationToken);
-            if (!isUnique)
+            var nationalId = memberReq.NationalId?.Trim();
+            if (IsAdult(memberReq.BirthDate, today) && string.IsNullOrWhiteSpace(nationalId))
             {
-                return ApiResponse<FamilyDto>.Fail($"A family member with National ID '{memberReq.NationalId}' is already registered.");
+                return ApiResponse<FamilyDto>.Fail("National ID is required for every adult family member.");
+            }
+
+            string? nationalIdHash = null;
+            if (!string.IsNullOrWhiteSpace(nationalId))
+            {
+                if (!EgyptianNationalId.TryParse(nationalId, today, out _, out var nationalIdError))
+                {
+                    return ApiResponse<FamilyDto>.Fail(nationalIdError!);
+                }
+
+                nationalIdHash = encryptionService.HashNationalId(nationalId);
+                if (!await familyRepository.IsNationalIdHashUniqueAsync(nationalIdHash, null, cancellationToken))
+                {
+                    return ApiResponse<FamilyDto>.Fail("A family member with this National ID is already registered.");
+                }
             }
 
             memberEntities.Add(new FamilyMember
             {
                 Id = Guid.NewGuid(),
                 FullNameEnc = encryptionService.Encrypt(memberReq.FullName.Trim()),
-                NationalIdEnc = encryptionService.Encrypt(memberReq.NationalId.Trim()),
+                NationalIdEnc = string.IsNullOrWhiteSpace(nationalId) ? null : encryptionService.Encrypt(nationalId),
                 NationalIdHash = nationalIdHash,
                 BirthDate = memberReq.BirthDate,
                 Gender = memberReq.Gender.Trim(),
                 Relation = memberReq.Relation.Trim(),
                 IsProvider = memberReq.IsProvider,
+                IsHouseholdHead = memberReq.IsHouseholdHead,
                 IsDeleted = false
             });
         }
@@ -137,11 +169,40 @@ public sealed class FamilyService(
             return ApiResponse<FamilyMemberDto>.Fail("Member birth date cannot be in the future.");
         }
 
-        var nationalIdHash = encryptionService.HashNationalId(request.NationalId.Trim());
-        var isUnique = await familyRepository.IsNationalIdHashUniqueAsync(nationalIdHash, null, cancellationToken);
-        if (!isUnique)
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var nationalId = request.NationalId?.Trim();
+        if (IsAdult(request.BirthDate, today) && string.IsNullOrWhiteSpace(nationalId))
         {
-            return ApiResponse<FamilyMemberDto>.Fail("A family member with this National ID is already registered.");
+            return ApiResponse<FamilyMemberDto>.Fail("National ID is required for every adult family member.");
+        }
+
+        string? nationalIdHash = null;
+        if (!string.IsNullOrWhiteSpace(nationalId))
+        {
+            if (!EgyptianNationalId.TryParse(nationalId, today, out _, out var nationalIdError))
+            {
+                return ApiResponse<FamilyMemberDto>.Fail(nationalIdError!);
+            }
+
+            nationalIdHash = encryptionService.HashNationalId(nationalId);
+            if (!await familyRepository.IsNationalIdHashUniqueAsync(nationalIdHash, null, cancellationToken))
+            {
+                return ApiResponse<FamilyMemberDto>.Fail("A family member with this National ID is already registered.");
+            }
+        }
+
+        if (request.IsHouseholdHead)
+        {
+            if (family.Members.Any(member => member.IsHouseholdHead))
+            {
+                return ApiResponse<FamilyMemberDto>.Fail("The family already has a household head member.");
+            }
+
+            var storedHeadName = encryptionService.Decrypt(family.HeadFullNameEnc);
+            if (!string.Equals(storedHeadName.Trim(), request.FullName.Trim(), StringComparison.Ordinal))
+            {
+                return ApiResponse<FamilyMemberDto>.Fail("The household head name must match the family profile.");
+            }
         }
 
         var member = new FamilyMember
@@ -149,12 +210,13 @@ public sealed class FamilyService(
             Id = Guid.NewGuid(),
             FamilyId = family.Id,
             FullNameEnc = encryptionService.Encrypt(request.FullName.Trim()),
-            NationalIdEnc = encryptionService.Encrypt(request.NationalId.Trim()),
+            NationalIdEnc = string.IsNullOrWhiteSpace(nationalId) ? null : encryptionService.Encrypt(nationalId),
             NationalIdHash = nationalIdHash,
             BirthDate = request.BirthDate,
             Gender = request.Gender.Trim(),
             Relation = request.Relation.Trim(),
             IsProvider = request.IsProvider,
+            IsHouseholdHead = request.IsHouseholdHead,
             IsDeleted = false
         };
 
@@ -279,10 +341,14 @@ public sealed class FamilyService(
             member.Id,
             member.FamilyId,
             encryptionService.Decrypt(member.FullNameEnc),
-            encryptionService.Decrypt(member.NationalIdEnc),
+            member.NationalIdEnc is null ? null : encryptionService.Decrypt(member.NationalIdEnc),
             member.BirthDate,
             member.Gender,
             member.Relation,
-            member.IsProvider);
+            member.IsProvider,
+            member.IsHouseholdHead);
     }
+
+    private static bool IsAdult(DateOnly birthDate, DateOnly today) =>
+        birthDate <= today.AddYears(-18);
 }

@@ -25,6 +25,16 @@ export function AppLayout() {
               </>
             )}
             {hasRole(AppRoles.Manager) && <NavLink to="/manager">إدارة الأسر</NavLink>}
+            {hasRole(AppRoles.Donor) && (
+              <>
+                <NavLink to="/donate">تبرع</NavLink>
+                <NavLink to="/donor/donations">تبرعاتي</NavLink>
+              </>
+            )}
+            {(hasRole(AppRoles.Manager) || hasRole(AppRoles.Treasurer)) && (
+              <NavLink to="/donations">التبرعات</NavLink>
+            )}
+            <NavLink to="/notifications">الإشعارات</NavLink>
             {hasRole(AppRoles.DocumentReviewer) && (
               <>
                 <NavLink to="/reviewer/cases">مراجعة الحالات</NavLink>
@@ -32,7 +42,16 @@ export function AppLayout() {
               </>
             )}
             {hasRole(AppRoles.FieldOfficer) && <NavLink to="/field-officer/cases">التقييم الميداني</NavLink>}
-            {hasRole(AppRoles.SuperAdmin) && <NavLink to="/scoring-rules">قواعد التقييم</NavLink>}
+            {(hasRole(AppRoles.Manager) || hasRole(AppRoles.PayoutAuditor) || hasRole(AppRoles.Treasurer)) && (
+              <NavLink to="/payouts">عمليات الصرف</NavLink>
+            )}
+            {(hasRole(AppRoles.Manager) || hasRole(AppRoles.Auditor)) && (
+              <>
+                <NavLink to="/scoring-rules">قواعد التقييم</NavLink>
+                <NavLink to="/audit-logs">سجل التدقيق</NavLink>
+              </>
+            )}
+            {hasRole(AppRoles.SuperAdmin) && <NavLink to="/admin/staff">إدارة الموظفين</NavLink>}
           </nav>
         )}
 

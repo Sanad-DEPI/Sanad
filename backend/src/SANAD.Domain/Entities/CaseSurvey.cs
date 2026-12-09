@@ -29,4 +29,10 @@ public sealed class CaseSurvey
     public int ChildrenInSchool { get; set; }
 
     public required string HomeCondition { get; set; }
+
+    public bool NeedsIncomeProof { get; set; }
+
+    public bool NeedsMedicalProof { get; set; }
+
+    public bool NeedsHousingProof { get; set; }
 }

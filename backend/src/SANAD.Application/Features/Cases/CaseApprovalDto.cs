@@ -20,4 +20,13 @@ public sealed class CaseApprovalDto
     public string? Comment { get; init; }
 
     public DateTime DecidedAt { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? SubmissionCycleId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ScoreResultId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EligibilityRecommendation { get; init; }
 }

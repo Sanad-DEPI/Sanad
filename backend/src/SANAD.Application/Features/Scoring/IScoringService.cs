@@ -8,6 +8,14 @@ public interface IScoringService
     /// </summary>
     Task<ScoreResultDto?> CalculateAsync(Guid caseId, CancellationToken cancellationToken = default);
 
+    Task<ScoreResultDto?> RecalculateAsync(
+        Guid caseId,
+        string actorUserId,
+        string reason,
+        CancellationToken cancellationToken = default);
+
+    Task RefreshDailyAsync(CancellationToken cancellationToken = default);
+
     /// <summary>The most recent result of a case, or null when there is none.</summary>
     Task<ScoreResultDto?> GetLatestAsync(Guid caseId, CancellationToken cancellationToken = default);
 }

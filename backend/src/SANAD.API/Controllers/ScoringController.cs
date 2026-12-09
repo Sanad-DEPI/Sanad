@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SANAD.Application.Common;
@@ -20,9 +21,20 @@ public sealed class ScoringController(IScoringService service) : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> CalculateAsync(Guid caseId, CancellationToken cancellationToken)
+    public async Task<IActionResult> CalculateAsync(
+        Guid caseId,
+        [FromBody] RecalculateScoreRequest request,
+        CancellationToken cancellationToken)
     {
-        var result = await service.CalculateAsync(caseId, cancellationToken);
+        var actorUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                          ?? User.FindFirst("sub")?.Value
+                          ?? User.FindFirst("nameid")?.Value;
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Unauthorized(ApiResponse<ScoreResultDto>.Fail("Token has no user identifier."));
+        }
+
+        var result = await service.RecalculateAsync(caseId, actorUserId, request.Reason, cancellationToken);
         if (result is null)
         {
             return NotFound(ApiResponse<ScoreResultDto>.Fail("Case not found."));

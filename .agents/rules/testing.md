@@ -5,7 +5,8 @@ A realistic baseline for a ~10-day delivery. Test depth should match risk.
 ## Frameworks and commands
 - Backend: xUnit in `backend/tests/SANAD.UnitTests` (domain/application logic) and `backend/tests/SANAD.IntegrationTests` (endpoints, authentication, role authorization via `WebApplicationFactory`). Run `dotnet test backend/SANAD.sln`.
 - Frontend: Vitest + React Testing Library in `frontend/`. Run `npm test` in `frontend/`.
-- EF Core InMemory is allowed in integration tests only; the applications use SQL Server.
+- EF Core InMemory is used by the endpoint integration tests; the applications use SQL Server. `SqlServerRelationalTests` applies the real migrations to an isolated, GUID-named LocalDB database to verify filtered indexes, check constraints and transaction rollback, then deletes only that database. It never touches an existing database.
+- Frontend build, tests, and browser checks are deferred when a task says so; do not claim them as verified.
 
 ## What to test
 - Important business rules: needs scoring, eligibility, allocation, and payout state transitions.

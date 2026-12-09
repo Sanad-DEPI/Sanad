@@ -2,9 +2,12 @@
 
 Smart Aid & Charity Management Platform — a charity management system planned for family registration and case management, identity validation, document verification, needs assessment and scoring, donations and payments, fund allocation, payout authorization and execution, notifications, reporting, and audit trails.
 
-**Status:** the authentication foundation, the Module 1 backend family slice,
-and the Module 1 backend case workflow are implemented. Module 1's family/case
-frontend and the other four business modules remain incomplete.
+**Status:** all five modules are implemented end to end: family and case
+management, document verification and scoring, donations and payments (including
+guest giving and receipts), fund allocation and payouts, and notifications,
+audit and the Manager dashboard. Frontend verification was deferred in the final
+pass; backend build, unit tests, integration tests and SQL Server relational
+tests pass.
 
 **Language and direction:** SANAD is an Arabic platform. All approved user-facing
 screens, labels, validation messages, empty/error/success states, navigation,
@@ -42,6 +45,19 @@ expand permissions; unresolved access remains denied until approved.
   `CASEAPPROVAL` persistence, role-scoped case APIs, and the approved
   `Draft -> PendingReview -> Verified -> Closed` workflow with same-case
   rejection correction/resubmission and family pause/resume.
+- Module 2: document upload/verify/reject with audited reads, specific needs
+  with Field Officer valuation, Document Reviewer partial-assistance decisions,
+  and scoring from the active approved rule set with persisted inputs and
+  version history.
+- Module 3: donation checkout, Paymob/Fake payment webhooks with database
+  idempotency, refunds and refund resolution, guest donations, donor and guest
+  receipts (view/print, no PDF), and donation categories.
+- Module 4: fund allocation with category matching, payout reservation,
+  Manager -> Payout Auditor -> Treasurer workflow, consumed allocations,
+  withdrawal release and retry, and closure reconciliation.
+- Module 5: in-app notifications and email through the outbox with per-type
+  email preferences, append-only audit trail, SuperAdmin staff administration,
+  and the Manager dashboard summary at `GET /api/reports/dashboard`.
 - Family and case endpoint integration tests cover identity projections,
   authorization, reason validation, deactivation/reactivation, one active case,
   ordered approvals, rejection resubmission, and role-scoped case reads. See the
@@ -85,11 +101,11 @@ planned.
 
 | Module | Ownership | Current implementation |
 | --- | --- | --- |
-| Identity & Case Management | `FAMILY`, `FAMILYMEMBER`, `CASE`, `CASESURVEY`, `CASESTATUSHISTORY`, `CASEAPPROVAL` | Family and case backend slices implemented; frontend pending |
-| Document Verification & Assessment | `DOCUMENT`, `SCORINGRULESET`, `SCORERESULT`, `SPECIFICNEED` | Planned |
-| Donations & Payments | `DONOR`, `DONATIONCATEGORY`, `DONATION`, `PAYMENTTRANSACTION` | Planned |
-| Fund Allocation & Payouts | `DONATIONALLOCATION`, `LEDGERENTRY`, `PAYOUT`, `PAYOUTAPPROVAL` | Planned |
-| Notifications, Reporting & Audit | `NOTIFICATIONOUTBOX`, `REPORT`, `AUDITLOG` | Planned |
+| Identity & Case Management | `FAMILY`, `FAMILYMEMBER`, `CASE`, `CASESURVEY`, `CASESTATUSHISTORY`, `CASEAPPROVAL` | Implemented (backend and frontend) |
+| Document Verification & Assessment | `DOCUMENT`, `SCORINGRULESET`, `SCORERESULT`, `SPECIFICNEED` | Implemented |
+| Donations & Payments | `DONOR`, `DONATIONCATEGORY`, `DONATION`, `PAYMENTTRANSACTION` | Implemented, including guest giving |
+| Fund Allocation & Payouts | `DONATIONALLOCATION`, `LEDGERENTRY`, `PAYOUT`, `PAYOUTAPPROVAL` | Implemented |
+| Notifications, Reporting & Audit | `NOTIFICATIONOUTBOX`, `AUDITLOG` | Implemented; reporting is the Manager dashboard, not `REPORT` files |
 
 The ownership is verified against
 [`docs/architecture/sanad_erd.mermaid`](docs/architecture/sanad_erd.mermaid).
@@ -97,8 +113,9 @@ See the [module contracts](docs/integration/module-contracts.md) for the
 complete ERD inventory, shared references, relationship cardinalities,
 Identity decisions, integrity constraints, and remaining design questions.
 The approved ERD links each Beneficiary Identity user to exactly one family
-and represents guest donations without a Donor account or category. The
-Beneficiary-to-family link is implemented; the guest-donation design is not.
+and represents guest donations without a Donor account or category. Both are
+implemented. The `REPORT` table is not used: reporting is the live Manager
+dashboard, and no report file is stored or downloaded.
 
 ## Module dependencies and shared data
 
@@ -262,8 +279,10 @@ npm install
 npm run dev
 ```
 
-Sign in with an account configured for the frontend. The frontend Manager
-screen remains a role-gated smoke-test page, not a staff-management feature.
+Sign in with an account configured for the frontend. The Manager home page
+(`/manager`) shows the live dashboard summary with period filters. A guest can
+donate at `/donate/guest` and open the receipt with the token issued at
+checkout.
 
 ## API surface
 
@@ -291,6 +310,58 @@ screen remains a role-gated smoke-test page, not a staff-management feature.
 | `POST` | `/api/cases/{id}/approvals` | FieldOfficer, DocumentReviewer, Manager | Record ordered approval/rejection step |
 | `POST` | `/api/cases/{id}/return-to-draft` | Beneficiary | Return a Rejected case to Draft for correction |
 | `POST` | `/api/cases/{id}/withdraw` | Beneficiary | Withdraw a submitted case before payout |
+| `POST` | `/api/documents/cases/{caseId}` | Beneficiary | Upload one proof document (PDF/JPG/PNG) |
+| `GET` | `/api/documents/cases/{caseId}` | Beneficiary, Manager, Document Reviewer | List case documents within the role scope |
+| `POST` | `/api/documents/{id}/verify` | Document Reviewer | Verify a document |
+| `POST` | `/api/documents/{id}/reject` | Document Reviewer | Reject a document with a reason |
+| `GET` | `/api/documents/{id}/file` | Beneficiary, Manager, Document Reviewer | Read a document file; each view is audited |
+| `POST` | `/api/needs/cases/{caseId}` | Field Officer | Create and price a specific need |
+| `GET` | `/api/needs/cases/{caseId}` | Field Officer | List case needs with financial fields |
+| `GET` | `/api/needs/cases/{caseId}/review` | Document Reviewer | Need view without price, funded amount or status |
+| `PUT` | `/api/needs/{id}/partial-assistance` | Document Reviewer | Record partial-assistance suitability and reason |
+| `POST` | `/api/scoring/cases/{caseId}/calculate` | Manager | Calculate and persist a case score |
+| `GET` | `/api/scoring/cases/{caseId}/latest` | Manager | Read the latest score result |
+| `GET` | `/api/scoring/rule-sets` | Manager, Auditor | List rule-set versions |
+| `POST` | `/api/scoring/rule-sets` | Manager | Create a Draft rule set |
+| `PUT` | `/api/scoring/rule-sets/{id}` | Manager | Edit a Draft rule set |
+| `POST` | `/api/scoring/rule-sets/{id}/review` | Auditor | Record the review outcome |
+| `POST` | `/api/scoring/rule-sets/{id}/approve` | Manager | Approve a reviewed rule set |
+| `POST` | `/api/scoring/rule-sets/{id}/activate` | Manager | Activate the approved rule set |
+| `GET` | `/api/scoring/rule-sets/active` | Manager, Auditor | Read the active rule set |
+| `GET` | `/api/donation-categories` | Authenticated | List active categories |
+| `POST` | `/api/donations` | Donor | Start a checkout for a category donation |
+| `POST` | `/api/donations/guest` | Anonymous | Start a general-fund guest checkout; returns a one-time receipt token |
+| `GET` | `/api/donations/mine` | Donor | List own donations |
+| `GET` | `/api/donations/{id}/receipt` | Donor | Read own receipt (owner only) |
+| `GET` | `/api/donations/guest/{id}/receipt?token=` | Anonymous | Read a guest receipt with its token |
+| `GET` | `/api/donations` | Manager, Treasurer | List all donations |
+| `POST` | `/api/donations/{id}/refund` | Manager | Request a gateway refund |
+| `POST` | `/api/donations/{id}/refund/resolve` | Manager, Treasurer | Resolve an uncertain refund outcome |
+| `POST` | `/api/payments/webhook` | Anonymous, HMAC-verified | Process a gateway webhook idempotently |
+| `POST` | `/api/dev/payments/simulate` | Donor, Development only | Simulate a gateway result |
+| `POST` | `/api/allocations/run` | Manager | Run allocation over confirmed donations and eligible cases |
+| `GET` | `/api/allocations` | Manager | List allocations |
+| `POST` | `/api/allocations/cases/{caseId}/release` | Manager | Retry the release of outstanding allocations for a withdrawn case |
+| `POST` | `/api/need-purchases/needs/{needId}` | Manager | Request a purchase against a funded need |
+| `POST` | `/api/need-purchases/{purchaseId}/complete` | Treasurer | Complete a purchase and consume allocations |
+| `POST` | `/api/payouts` | Manager | Request a payout for a verified, scored case |
+| `GET` | `/api/payouts` | Manager, Payout Auditor, Treasurer | List payouts |
+| `GET` | `/api/payouts/{id}` | Manager, Payout Auditor, Treasurer | Read one payout and its approvals |
+| `POST` | `/api/payouts/{id}/authorize` | Manager | Authorize or re-authorize a payout |
+| `POST` | `/api/payouts/{id}/audit/approve` | Payout Auditor | Approve the audit step |
+| `POST` | `/api/payouts/{id}/audit/return` | Payout Auditor | Return a payout with a reason |
+| `POST` | `/api/payouts/{id}/execute` | Treasurer | Execute an audit-approved payout |
+| `POST` | `/api/payouts/{id}/fail` | Treasurer | Record a failed execution |
+| `POST` | `/api/payouts/{id}/retry` | Treasurer | Retry the same audited payout |
+| `POST` | `/api/payouts/{id}/reconcile-closure` | Manager | Retry only the case-closure step of an executed final payout |
+| `GET` | `/api/notifications` | Any authenticated user | Read own inbox |
+| `GET` | `/api/notifications/unread-count` | Any authenticated user | Read own unread count |
+| `POST` | `/api/notifications/{id}/read` | Any authenticated user | Mark one own notification read |
+| `POST` | `/api/notifications/read-all` | Any authenticated user | Mark all own notifications read |
+| `GET` | `/api/notifications/preferences` | Any authenticated user | Read own per-type email preferences |
+| `PUT` | `/api/notifications/preferences` | Any authenticated user | Update own per-type email preferences |
+| `GET` | `/api/admin/audit-logs` | Manager, Auditor | Query the append-only audit trail |
+| `GET` | `/api/reports/dashboard` | Manager | Live dashboard summary with optional `from`/`to` UTC period |
 | `GET` | `/api/admin/staff` | SuperAdmin | List staff accounts |
 | `POST` | `/api/admin/staff` | SuperAdmin, Development only | Create a staff account with an approved role |
 | `PUT` | `/api/admin/staff/{userId}/role` | SuperAdmin, Development only | Change an existing staff role |
@@ -310,14 +381,31 @@ improve UX only — every protected API call is authorized by the backend. A
 ## Verification commands
 
 ```bash
-dotnet build backend/SANAD.sln
-dotnet test backend/SANAD.sln
+dotnet build backend/SANAD.sln -c Release
+dotnet test backend/SANAD.sln -c Release
 npm --prefix frontend run build
-npm --prefix frontend test
+npm --prefix frontend test -- --run
 npm --prefix frontend run lint
 ```
 
-Exact results of the latest run are reported in the final handoff message. Integration tests use EF Core InMemory and `WebApplicationFactory`; the real application uses SQL Server.
+Test layers:
+
+- **Unit tests** (`SANAD.UnitTests`) cover domain rules, scoring, allocation
+  planning, and application services with fakes.
+- **Integration tests** (`SANAD.IntegrationTests`) use EF Core InMemory and
+  `WebApplicationFactory` for endpoints, authentication, authorization,
+  workflows, and the Swagger document.
+- **SQL Server relational tests** (`SqlServerRelationalTests`) create an
+  isolated LocalDB database with a GUID name from the real migrations, then
+  verify the guest-donation check constraint, the one-active-case filtered
+  index, webhook idempotency, and transaction rollback. They skip when LocalDB
+  is not installed and never touch an existing database.
+
+Check for pending model changes after changing the EF model:
+
+```bash
+dotnet ef migrations has-pending-model-changes --project backend/src/SANAD.Infrastructure --startup-project backend/src/SANAD.API
+```
 
 ## Documentation
 
@@ -341,7 +429,9 @@ Exact results of the latest run are reported in the final handoff message. Integ
 
 ## Scope boundary
 
-Do not add the five business modules, payment gateways, document workflows, notifications, fund allocation, payouts, or microservices without an explicit request and design decision. Authorization, validation, privacy, and auditability remain backend
-responsibilities for any future module. Before implementation, compare all
-role-specific actions and data fields with the approved requirements; do not
-expand permissions or treat current foundation behavior as the target.
+Do not add microservices, a second database, PDF report files, SMS delivery, or
+notification template administration without an explicit request and design
+decision. Authorization, validation, privacy, and auditability remain backend
+responsibilities. Before implementation, compare all role-specific actions and
+data fields with the approved requirements; do not expand permissions or treat
+current behavior as the target.

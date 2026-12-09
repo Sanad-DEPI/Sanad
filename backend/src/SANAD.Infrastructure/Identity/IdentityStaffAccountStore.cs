@@ -1,13 +1,19 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using SANAD.Application.Features.Module5;
 using SANAD.Application.Features.StaffAdministration;
 using SANAD.Domain.Constants;
+using SANAD.Infrastructure.Identity;
+using SANAD.Infrastructure.Persistence;
 
 namespace SANAD.Infrastructure.Identity;
 
 public sealed class IdentityStaffAccountStore(
     UserManager<ApplicationUser> users,
     RoleManager<IdentityRole> roles,
+    AppDbContext db,
+    IStaffAuditWriter staffAuditWriter,
     ILogger<IdentityStaffAccountStore> logger) : IStaffAccountStore
 {
     public async Task<IReadOnlyList<StaffAccountDto>> GetAllAsync(
@@ -41,7 +47,8 @@ public sealed class IdentityStaffAccountStore(
 
     public async Task<StaffAdministrationResult<StaffAccountDto>> CreateAsync(
         CreateStaffAccountRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? actorUserId = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var email = request.Email.Trim();
@@ -56,6 +63,8 @@ public sealed class IdentityStaffAccountStore(
             return StaffAdministrationResult<StaffAccountDto>.Invalid("Invalid staff role.");
         }
 
+        await using var tx = await BeginTransactionIfSupportedAsync(cancellationToken);
+
         var user = new ApplicationUser
         {
             UserName = email,
@@ -67,6 +76,7 @@ public sealed class IdentityStaffAccountStore(
         if (!created.Succeeded)
         {
             LogIdentityFailure("Staff account creation failed.", created.Errors);
+            if (tx is not null) await tx.RollbackAsync(cancellationToken);
             return StaffAdministrationResult<StaffAccountDto>.Invalid(
                 "The account could not be created. Check the email and password requirements.");
         }
@@ -79,11 +89,29 @@ public sealed class IdentityStaffAccountStore(
             if (!deleted.Succeeded)
             {
                 LogIdentityFailure("Incomplete staff account cleanup failed.", deleted.Errors, critical: true);
+                if (tx is not null) await tx.RollbackAsync(cancellationToken);
                 throw new InvalidOperationException("Incomplete staff account could not be removed.");
             }
 
+            if (tx is not null) await tx.RollbackAsync(cancellationToken);
             return StaffAdministrationResult<StaffAccountDto>.Invalid(
                 "The staff account could not be assigned its role.");
+        }
+
+        try
+        {
+            await staffAuditWriter.AccountCreatedAsync(
+                ResolveActor(actorUserId),
+                user.Id,
+                request.Role,
+                cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            if (tx is not null) await tx.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            if (tx is not null) await tx.RollbackAsync(cancellationToken);
+            throw;
         }
 
         return StaffAdministrationResult<StaffAccountDto>.Success(ToDto(user, request.Role));
@@ -92,7 +120,8 @@ public sealed class IdentityStaffAccountStore(
     public async Task<StaffAdministrationResult<StaffAccountDto>> ChangeRoleAsync(
         string userId,
         string role,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? actorUserId = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var user = await users.FindByIdAsync(userId);
@@ -115,15 +144,19 @@ public sealed class IdentityStaffAccountStore(
             return StaffAdministrationResult<StaffAccountDto>.Invalid("Invalid staff role.");
         }
 
-        if (string.Equals(currentRoles[0], role, StringComparison.Ordinal))
+        var oldRole = currentRoles[0];
+        if (string.Equals(oldRole, role, StringComparison.Ordinal))
         {
             return StaffAdministrationResult<StaffAccountDto>.Success(ToDto(user, role));
         }
 
-        var removed = await users.RemoveFromRoleAsync(user, currentRoles[0]);
+        await using var tx = await BeginTransactionIfSupportedAsync(cancellationToken);
+
+        var removed = await users.RemoveFromRoleAsync(user, oldRole);
         if (!removed.Succeeded)
         {
             LogIdentityFailure("Existing staff role removal failed.", removed.Errors);
+            if (tx is not null) await tx.RollbackAsync(cancellationToken);
             return StaffAdministrationResult<StaffAccountDto>.Conflict("The staff role could not be changed.");
         }
 
@@ -131,14 +164,33 @@ public sealed class IdentityStaffAccountStore(
         if (!added.Succeeded)
         {
             LogIdentityFailure("New staff role assignment failed.", added.Errors);
-            var restored = await users.AddToRoleAsync(user, currentRoles[0]);
+            var restored = await users.AddToRoleAsync(user, oldRole);
             if (!restored.Succeeded)
             {
                 LogIdentityFailure("Staff role rollback failed.", restored.Errors, critical: true);
+                if (tx is not null) await tx.RollbackAsync(cancellationToken);
                 throw new InvalidOperationException("Staff role change could not be rolled back.");
             }
 
+            if (tx is not null) await tx.RollbackAsync(cancellationToken);
             return StaffAdministrationResult<StaffAccountDto>.Conflict("The staff role could not be changed.");
+        }
+
+        try
+        {
+            await staffAuditWriter.RoleChangedAsync(
+                ResolveActor(actorUserId),
+                user.Id,
+                [oldRole],
+                [role],
+                cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            if (tx is not null) await tx.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            if (tx is not null) await tx.RollbackAsync(cancellationToken);
+            throw;
         }
 
         return StaffAdministrationResult<StaffAccountDto>.Success(ToDto(user, role));
@@ -147,7 +199,8 @@ public sealed class IdentityStaffAccountStore(
     public async Task<StaffAdministrationResult<StaffAccountDto>> SetActiveAsync(
         string userId,
         bool isActive,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? actorUserId = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var user = await users.FindByIdAsync(userId);
@@ -169,17 +222,60 @@ public sealed class IdentityStaffAccountStore(
             return StaffAdministrationResult<StaffAccountDto>.Success(ToDto(user, userRoles[0]));
         }
 
+        await using var tx = await BeginTransactionIfSupportedAsync(cancellationToken);
+
         user.IsActive = isActive;
         var updated = await users.UpdateAsync(user);
         if (!updated.Succeeded)
         {
             LogIdentityFailure("Staff account activation state update failed.", updated.Errors);
+            if (tx is not null) await tx.RollbackAsync(cancellationToken);
             return StaffAdministrationResult<StaffAccountDto>.Conflict(
                 "The staff account status could not be changed.");
         }
 
+        try
+        {
+            var actor = ResolveActor(actorUserId);
+            if (isActive)
+            {
+                await staffAuditWriter.ActivatedAsync(actor, user.Id, cancellationToken);
+            }
+            else
+            {
+                await staffAuditWriter.DeactivatedAsync(actor, user.Id, cancellationToken);
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            if (tx is not null) await tx.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            if (tx is not null) await tx.RollbackAsync(cancellationToken);
+            throw;
+        }
+
         return StaffAdministrationResult<StaffAccountDto>.Success(ToDto(user, userRoles[0]));
     }
+
+    private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginTransactionIfSupportedAsync(
+        CancellationToken cancellationToken)
+    {
+        if (db.Database.CurrentTransaction is not null)
+        {
+            return null;
+        }
+
+        if (string.Equals(db.Database.ProviderName, "Microsoft.EntityFrameworkCore.InMemory", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return await db.Database.BeginTransactionAsync(cancellationToken);
+    }
+
+    private static string ResolveActor(string? actorUserId) =>
+        string.IsNullOrWhiteSpace(actorUserId) ? "system" : actorUserId.Trim();
 
     private static StaffAccountDto ToDto(ApplicationUser user, string role) =>
         new(user.Id, user.Email ?? string.Empty, role, user.IsActive);

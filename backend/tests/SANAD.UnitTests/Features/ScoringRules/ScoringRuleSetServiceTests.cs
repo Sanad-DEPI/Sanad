@@ -12,7 +12,7 @@ public class ScoringRuleSetServiceTests
 
     public ScoringRuleSetServiceTests()
     {
-        _service = new ScoringRuleSetService(_repository);
+        _service = new ScoringRuleSetService(_repository, TimeProvider.System);
     }
 
     private static CreateScoringRuleSetRequest Request(
@@ -35,30 +35,125 @@ public class ScoringRuleSetServiceTests
         };
 
     [Fact]
-    public async Task Create_FirstRuleSet_IsVersionOneAndActive()
+    public async Task Create_FirstRuleSet_IsVersionOneAndPendingApproval()
     {
         var dto = await _service.CreateAsync(Request(), Actor);
 
         Assert.Equal(1, dto.Version);
-        Assert.True(dto.IsActive);
+        Assert.False(dto.IsActive);
+        Assert.Null(dto.ApprovedAt);
+        Assert.Null(dto.ActivatedAt);
         Assert.Equal(Actor, dto.CreatedById);
         Assert.Equal(0.35m, dto.WeightFinancial);
         Assert.Equal(2000m, dto.PovertyThreshold);
     }
 
     [Fact]
-    public async Task Create_SecondRuleSet_GetsNextVersionAndBecomesTheOnlyActiveOne()
+    public async Task Create_SecondRuleSet_GetsNextVersionWithoutActivatingIt()
     {
         await _service.CreateAsync(Request(), Actor);
         var second = await _service.CreateAsync(Request(financial: 0.40m, social: 0.20m), Actor);
 
-        var active = await _service.GetActiveAsync();
-
         Assert.Equal(2, second.Version);
         Assert.Equal(2, _repository.Items.Count);
-        Assert.Single(_repository.Items, item => item.IsActive);
+        Assert.DoesNotContain(_repository.Items, item => item.IsActive);
+        Assert.Null(await _service.GetActiveAsync());
+    }
+
+    private static ReviewScoringRuleSetRequest Review(string outcome = "Approved") =>
+        new() { Outcome = outcome, Comments = "مراجعة معتمدة" };
+
+    [Fact]
+    public async Task Activate_RequiresAuditorReviewManagerApprovalAndConfirmation()
+    {
+        var created = await _service.CreateAsync(Request(), Actor);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.ActivateAsync(created.Id, Actor, confirmed: true));
+
+        // Manager approval is refused until the Auditor has accepted the version.
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.ApproveAsync(created.Id, Actor));
+
+        var reviewed = await _service.ReviewAsync(created.Id, Review(), "auditor-1");
+        Assert.NotNull(reviewed);
+        Assert.Equal("Approved", reviewed.ReviewOutcome);
+        Assert.Equal("auditor-1", reviewed.ReviewedById);
+        Assert.Equal("مراجعة معتمدة", reviewed.ReviewComments);
+
+        // Reviewed but not approved: still refused.
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.ActivateAsync(created.Id, Actor, confirmed: true));
+
+        await _service.ApproveAsync(created.Id, Actor);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.ActivateAsync(created.Id, Actor, confirmed: false));
+
+        var active = await _service.ActivateAsync(created.Id, Actor, confirmed: true);
+
         Assert.NotNull(active);
-        Assert.Equal(2, active.Version);
+        Assert.True(active.IsActive);
+        Assert.Equal(Actor, active.ApprovedById);
+        Assert.Equal(Actor, active.ActivatedById);
+    }
+
+    [Fact]
+    public async Task Activate_RequiresApprovalToBeASeparateAction()
+    {
+        var created = await _service.CreateAsync(Request(), Actor);
+        await _service.ReviewAsync(created.Id, Review(), "auditor-1");
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.ActivateAsync(created.Id, Actor, confirmed: true));
+    }
+
+    [Fact]
+    public async Task AuditorRejection_BlocksApproval()
+    {
+        var created = await _service.CreateAsync(Request(), Actor);
+        await _service.ReviewAsync(created.Id, Review("Rejected"), "auditor-1");
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.ApproveAsync(created.Id, Actor));
+    }
+
+    [Fact]
+    public async Task ManagerEditOfDraft_ClearsEarlierReview()
+    {
+        var created = await _service.CreateAsync(Request(), Actor);
+        await _service.ReviewAsync(created.Id, Review(), "auditor-1");
+
+        var updated = await _service.UpdateDraftAsync(
+            created.Id,
+            new UpdateScoringRuleSetRequest
+            {
+                WeightFinancial = 0.40m,
+                WeightSocial = 0.20m,
+                WeightHealth = 0.25m,
+                WeightEducation = 0.15m,
+                PovertyThreshold = 2000m,
+                WaitLambda = 0.30m,
+                WaitMaxDays = 60,
+                PointTablesJson = "{}"
+            },
+            Actor);
+
+        Assert.NotNull(updated);
+        Assert.Null(updated.ReviewedAt);
+        Assert.Null(updated.ReviewOutcome);
+        Assert.Equal(0.40m, updated.WeightFinancial);
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.ApproveAsync(created.Id, Actor));
+    }
+
+    [Fact]
+    public async Task Review_RequiresAnApprovedOrRejectedOutcomeAndComments()
+    {
+        var created = await _service.CreateAsync(Request(), Actor);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.ReviewAsync(created.Id, new ReviewScoringRuleSetRequest { Outcome = "Maybe", Comments = "x" }, "auditor-1"));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.ReviewAsync(created.Id, new ReviewScoringRuleSetRequest { Outcome = "Approved", Comments = " " }, "auditor-1"));
     }
 
     [Fact]

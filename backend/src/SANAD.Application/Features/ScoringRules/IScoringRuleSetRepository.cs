@@ -8,17 +8,16 @@ namespace SANAD.Application.Features.ScoringRules;
 /// </summary>
 public interface IScoringRuleSetRepository
 {
+    Task<ScoringRuleSet?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+
     Task<ScoringRuleSet?> GetActiveAsync(CancellationToken cancellationToken = default);
 
     /// <summary>All rule sets, newest version first.</summary>
     Task<IReadOnlyList<ScoringRuleSet>> ListAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>The highest saved version number, or 0 when no rule set exists yet.</summary>
-    Task<int> GetLatestVersionAsync(CancellationToken cancellationToken = default);
+    Task AddDraftAsync(ScoringRuleSet ruleSet, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Saves the new rule set as the active one and deactivates the previous active rule set,
-    /// as one all-or-nothing operation.
-    /// </summary>
-    Task AddAndActivateAsync(ScoringRuleSet ruleSet, CancellationToken cancellationToken = default);
+    Task SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    Task ActivateAsync(ScoringRuleSet ruleSet, CancellationToken cancellationToken = default);
 }
