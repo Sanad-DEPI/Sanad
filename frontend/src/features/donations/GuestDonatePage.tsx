@@ -1,113 +1,82 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { FormField } from '../../components/FormField'
-import { getApiErrorMessage } from '../../services/errors'
+import { useTranslation } from '../../i18n/languageContext'
+import { parseAmount } from '../../lib/amount'
+import { savePendingDonation } from '../../lib/pendingDonation'
+import { AuthLayout } from '../../layouts/AuthLayout'
 import { createGuestDonation } from '../../services/donationService'
-import type { GuestDonationResult } from '../../types/donation'
+import { toApiError } from '../../services/errors'
+import { useCooldown } from '../auth/useCooldown'
+import type { CheckoutResult } from '../../types/donations'
+import { CheckoutSummary } from './CheckoutSummary'
 
-const moneyFormat = new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP' })
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export function GuestDonatePage() {
-  const [amount, setAmount] = useState('')
+  const { t } = useTranslation()
+  const [params] = useSearchParams()
+  // The homepage can pass a suggested amount; the user still confirms it here.
+  const [amount, setAmount] = useState(() => params.get('amount') ?? '')
   const [email, setEmail] = useState('')
-  const [isBusy, setIsBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [result, setResult] = useState<GuestDonationResult | null>(null)
+  const [errors, setErrors] = useState<{ amount?: string; email?: string }>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [result, setResult] = useState<CheckoutResult | null>(null)
+  const cooldown = useCooldown()
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    setError('')
+    if (submitting || cooldown.active) return
+    const parsed = parseAmount(amount)
+    const next: typeof errors = {}
+    if (parsed === null) next.amount = t('donation.amountInvalid')
+    if (!email.trim()) next.email = t('donation.guest.emailRequired')
+    else if (!emailPattern.test(email.trim())) next.email = t('donation.guest.emailInvalid')
+    setErrors(next)
+    setFormError(null)
+    if (parsed === null || Object.keys(next).length) return
 
-    const value = Number(amount)
-    if (amount.trim() === '' || Number.isNaN(value) || value <= 0) {
-      setError('أدخل مبلغًا صحيحًا أكبر من صفر.')
-      return
-    }
-    if (!emailPattern.test(email.trim())) {
-      setError('أدخل بريدًا إلكترونيًا صحيحًا لاستلام الإيصال.')
-      return
-    }
-
-    setIsBusy(true)
+    setSubmitting(true)
     try {
-      setResult(await createGuestDonation({ amount: value, receiptEmail: email.trim() }))
-      setAmount('')
-    } catch (reason: unknown) {
-      setError(getApiErrorMessage(reason, 'تعذر إنشاء التبرع.'))
+      const created = await createGuestDonation(parsed, email.trim())
+      if (created.donationId && created.receiptToken) {
+        savePendingDonation({ kind: 'guest', donationId: created.donationId, receiptToken: created.receiptToken })
+      }
+      setResult(created)
+    } catch (error) {
+      const apiError = toApiError(error)
+      if (apiError.status === 429) {
+        cooldown.start(apiError.retryAfterSeconds)
+        setFormError(t('donation.rateLimited'))
+      } else {
+        setFormError(apiError.message || t('common.loadFailed'))
+      }
     } finally {
-      setIsBusy(false)
+      setSubmitting(false)
     }
   }
 
   return (
-    <div className="login-page" dir="rtl" lang="ar">
-      <section className="login-card" aria-labelledby="guest-donate-heading">
-        <div className="login-brand">
-          <span className="brand-mark">S</span>
-          <span>SANAD</span>
-        </div>
-        <h1 id="guest-donate-heading">تبرع كزائر</h1>
-        <p className="muted">
-          التبرع كزائر يذهب إلى الصندوق العام فقط. لا نطلب حسابًا ولا نطلب اختيار حالة أو فئة.
-        </p>
-
-        {error && <Alert variant="error">{error}</Alert>}
-
-        {!result ? (
-          <form className="stack" onSubmit={handleSubmit} noValidate>
-            <FormField
-              id="guestAmount"
-              label="المبلغ (ج.م)"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step={0.01}
-              value={amount}
-              onChange={setAmount}
-              required
-            />
-            <FormField
-              id="guestReceiptEmail"
-              label="البريد الإلكتروني للإيصال"
-              type="email"
-              value={email}
-              onChange={setEmail}
-              autoComplete="email"
-              required
-            />
-            <Button type="submit" fullWidth disabled={isBusy}>
-              {isBusy ? 'جارٍ الإرسال…' : 'متابعة الدفع'}
-            </Button>
-          </form>
-        ) : (
-          <div className="stack">
-            <Alert variant="info">
-              تم إنشاء التبرع بمبلغ {moneyFormat.format(result.amount)}. أكمل الدفع من بوابة الدفع.
-            </Alert>
-            <p className="mono" dir="ltr">{result.paymentUrl}</p>
-            <a className="button" href={result.paymentUrl} target="_blank" rel="noreferrer">
-              فتح صفحة الدفع
-            </a>
-            <p className="muted">
-              بعد نجاح الدفع يمكنك عرض الإيصال من الزر التالي. احتفظ بهذا الرابط لأنه وسيلة الوصول الوحيدة
-              إلى الإيصال.
-            </p>
-            <Link
-              className="button button--ghost"
-              to={`/receipts/guest/${result.donationId}?token=${encodeURIComponent(result.receiptToken)}`}
-            >
-              عرض إيصال الزائر
-            </Link>
-          </div>
-        )}
-
-        <p className="auth-switch">
-          لديك حساب؟ <Link to="/login">تسجيل الدخول</Link>
-        </p>
-      </section>
-    </div>
+    <AuthLayout title={t('donation.guest.title')} intro={t('donation.guest.intro')}>
+      {result ? (
+        <CheckoutSummary result={result} />
+      ) : (
+        <form onSubmit={handleSubmit} noValidate>
+          {formError && <Alert variant="error">{formError}</Alert>}
+          <FormField id="amount" label={t('donation.amount')} value={amount} onChange={setAmount} error={errors.amount} inputMode="decimal" hint={t('donation.amountHint')} required />
+          <FormField id="email" type="email" label={t('donation.guest.email')} value={email} onChange={setEmail} error={errors.email} autoComplete="email" required />
+          <p className="muted">{t('donation.guest.generalOnly')}</p>
+          <Button type="submit" fullWidth disabled={submitting || cooldown.active}>
+            {submitting ? t('donation.submitting') : t('donation.submit')}
+          </Button>
+          <p className="auth-card__links">
+            {t('donation.guest.haveAccount')} <Link to="/login">{t('auth.login.title')}</Link>
+          </p>
+        </form>
+      )}
+    </AuthLayout>
   )
 }

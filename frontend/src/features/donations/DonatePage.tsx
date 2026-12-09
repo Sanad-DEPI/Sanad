@@ -1,151 +1,94 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
-import { Card } from '../../components/Card'
+import { DataState } from '../../components/DataState'
 import { FormField } from '../../components/FormField'
-import { LoadingIndicator } from '../../components/LoadingIndicator'
-import { SelectField } from '../../components/SelectField'
-import { getApiErrorMessage } from '../../services/errors'
-import { createDonation, listDonationCategories, listMyDonations } from '../../services/donationService'
-import type { CreateDonationResult, DonationCategory } from '../../types/donation'
-
-const moneyFormat = new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP' })
+import { PageHeader } from '../../components/PageHeader'
+import { useTranslation } from '../../i18n/languageContext'
+import { parseAmount } from '../../lib/amount'
+import { savePendingDonation } from '../../lib/pendingDonation'
+import { useAsync } from '../../lib/useAsync'
+import { createDonation, listCategories } from '../../services/donationService'
+import { toApiError } from '../../services/errors'
+import type { CheckoutResult, DonationCategory } from '../../types/donations'
+import { useCooldown } from '../auth/useCooldown'
+import { CheckoutSummary } from './CheckoutSummary'
 
 export function DonatePage() {
-  const [categories, setCategories] = useState<DonationCategory[]>([])
+  const { t, language } = useTranslation()
+  const [params] = useSearchParams()
+  const categories = useAsync(listCategories, [])
   const [categoryId, setCategoryId] = useState('')
-  const [amount, setAmount] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-  const [isBusy, setIsBusy] = useState(false)
-  const [loadError, setLoadError] = useState('')
-  const [fieldError, setFieldError] = useState('')
-  const [submitError, setSubmitError] = useState('')
-  const [result, setResult] = useState<CreateDonationResult | null>(null)
-  const [status, setStatus] = useState('')
+  const [amount, setAmount] = useState(() => params.get('amount') ?? '')
+  const [errors, setErrors] = useState<{ amount?: string; category?: string }>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [result, setResult] = useState<CheckoutResult | null>(null)
+  const cooldown = useCooldown()
 
-  useEffect(() => {
-    let active = true
-    listDonationCategories()
-      .then((items) => {
-        if (active) setCategories(items)
-      })
-      .catch((reason: unknown) => {
-        if (active) setLoadError(getApiErrorMessage(reason, 'تعذر تحميل فئات التبرع.'))
-      })
-      .finally(() => {
-        if (active) setIsLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [])
+  const label = (category: DonationCategory) =>
+    category.name[language] ?? category.name.plain ?? category.name.ar ?? category.name.en ?? category.id
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    setFieldError('')
-    setSubmitError('')
-    setStatus('')
+    if (submitting || cooldown.active) return
+    const parsed = parseAmount(amount)
+    const next: typeof errors = {}
+    if (parsed === null) next.amount = t('donation.amountInvalid')
+    if (!categoryId) next.category = t('donation.categoryRequired')
+    setErrors(next)
+    setFormError(null)
+    if (parsed === null || Object.keys(next).length) return
 
-    const value = Number(amount)
-    if (!categoryId) {
-      setFieldError('اختر فئة التبرع.')
-      return
-    }
-    if (amount.trim() === '' || Number.isNaN(value) || value <= 0) {
-      setFieldError('أدخل مبلغًا صحيحًا أكبر من صفر.')
-      return
-    }
-
-    setIsBusy(true)
+    setSubmitting(true)
     try {
-      setResult(await createDonation({ categoryId, amount: value }))
-      setAmount('')
-    } catch (reason: unknown) {
-      setSubmitError(getApiErrorMessage(reason, 'تعذر إنشاء التبرع.'))
+      const created = await createDonation(categoryId, parsed)
+      if (created.donationId) savePendingDonation({ kind: 'donor', donationId: created.donationId })
+      setResult(created)
+    } catch (error) {
+      const apiError = toApiError(error)
+      if (apiError.status === 429) {
+        cooldown.start(apiError.retryAfterSeconds)
+        setFormError(t('donation.rateLimited'))
+      } else {
+        setFormError(apiError.message || t('common.loadFailed'))
+      }
     } finally {
-      setIsBusy(false)
-    }
-  }
-
-  async function refreshStatus() {
-    if (!result) return
-    setIsBusy(true)
-    try {
-      const donations = await listMyDonations()
-      const current = donations.find((item) => item.id === result.donationId)
-      setStatus(current ? current.status : 'لم يتم العثور على التبرع بعد.')
-    } catch (reason: unknown) {
-      setSubmitError(getApiErrorMessage(reason, 'تعذر تحديث حالة التبرع.'))
-    } finally {
-      setIsBusy(false)
+      setSubmitting(false)
     }
   }
 
   return (
-    <section className="page" dir="rtl" lang="ar">
-      <div className="page-heading">
-        <h1>التبرع</h1>
-        <p className="muted">اختر فئة التبرع وأدخل المبلغ. التبرع العام يخدم الحالات المؤهلة، والتبرع المخصص يخدم احتياجات الفئة المطابقة فقط.</p>
-      </div>
-
-      {loadError && <Alert variant="error">{loadError}</Alert>}
-
-      {isLoading ? (
-        <LoadingIndicator label="جارٍ تحميل فئات التبرع…" />
-      ) : (
-        <Card title="تبرع جديد">
-          <form className="stack" onSubmit={handleSubmit} noValidate>
-            <SelectField
-              id="donationCategory"
-              label="فئة التبرع"
-              value={categoryId}
-              onChange={setCategoryId}
-              placeholder="اختر الفئة"
-              options={categories.map((category) => ({ value: category.id, label: category.name }))}
-              required
-            />
-            <FormField
-              id="donationAmount"
-              label="المبلغ (ج.م)"
-              type="number"
-              inputMode="decimal"
-              value={amount}
-              onChange={setAmount}
-              min={0}
-              step={0.01}
-              required
-              error={fieldError}
-            />
-            {submitError && <Alert variant="error">{submitError}</Alert>}
-            <div className="action-row">
-              <Button type="submit" disabled={isBusy}>
-                {isBusy ? 'جارٍ الإرسال…' : 'إنشاء التبرع'}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      )}
-
-      {result && (
-        <Card title="إتمام الدفع">
-          <p>
-            تم إنشاء التبرع بمبلغ {moneyFormat.format(result.amount)}. أكمل الدفع من بوابة الدفع، ثم حدّث الحالة.
-          </p>
-          <p className="mono" dir="ltr">{result.paymentUrl}</p>
-          <div className="action-row">
-            <a className="button" href={result.paymentUrl} target="_blank" rel="noreferrer">
-              فتح صفحة الدفع
-            </a>
-            <Button variant="secondary" onClick={() => void refreshStatus()} disabled={isBusy}>
-              تحديث الحالة
-            </Button>
-          </div>
-          {status && <Alert variant="info">حالة التبرع: {status}</Alert>}
-        </Card>
-      )}
-
-      <Link to="/donor/donations" className="button button--ghost">تبرعاتي</Link>
-    </section>
+    <div className="page">
+      <PageHeader title={t('donation.donor.title')} intro={t('donation.donor.intro')} />
+      <section className="card auth-card">
+        {result ? (
+          <CheckoutSummary result={result} />
+        ) : (
+          <DataState state={categories} isEmpty={(list) => list.length === 0} emptyText={t('donation.noCategories')}>
+            {(list) => (
+              <form onSubmit={handleSubmit} noValidate>
+                {formError && <Alert variant="error">{formError}</Alert>}
+                <div className="form-field">
+                  <label htmlFor="category">{t('donation.category')}</label>
+                  <select id="category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} aria-invalid={Boolean(errors.category)}>
+                    <option value="">{t('donation.chooseCategory')}</option>
+                    {list.map((category) => (
+                      <option key={category.id} value={category.id}>{label(category)}</option>
+                    ))}
+                  </select>
+                  {errors.category && <span className="field-error">{errors.category}</span>}
+                </div>
+                <FormField id="amount" label={t('donation.amount')} value={amount} onChange={setAmount} error={errors.amount} inputMode="decimal" hint={t('donation.amountHint')} required />
+                <Button type="submit" fullWidth disabled={submitting || cooldown.active}>
+                  {submitting ? t('donation.submitting') : t('donation.submit')}
+                </Button>
+              </form>
+            )}
+          </DataState>
+        )}
+      </section>
+    </div>
   )
 }
