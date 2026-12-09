@@ -1928,3 +1928,48 @@ a {
 .staff-own {
   margin-inline-start: var(--space-2);
 }
+
+/* ---- Unified header: app shell matches the transparent Home header ---- */
+.app-header {
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition:
+    background var(--duration-medium) var(--ease-out),
+    border-color var(--duration-medium) var(--ease-out),
+    box-shadow var(--duration-medium) var(--ease-out);
+}
+
+.app-header--scrolled {
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  border-bottom-color: var(--color-border);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(var(--space-4)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--space-4)) saturate(1.4);
+}
+
+.app-nav__link {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.app-nav__link:hover {
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+
+.app-nav__link.active {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.user-menu__trigger {
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+}
+
+/* The account panel sits inside the cream Home header: keep its text dark. */
+.top-nav .user-menu__panel {
+  color: var(--color-text);
+}
+
+.top-nav .user-menu__trigger {
+  color: var(--color-text);
+}
