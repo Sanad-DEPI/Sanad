@@ -22,7 +22,7 @@ export interface NotificationPreference {
 
 function normalize(raw: unknown): AppNotification {
   const r = asRecord(raw)
-  const readAt = r.readAtUtc ?? r.readAt
+  const readAt = r.readAtUtc !== undefined ? r.readAtUtc : r.readAt
   return {
     id: String(r.id ?? ''),
     title: str(r, ['title', 'subject']),
