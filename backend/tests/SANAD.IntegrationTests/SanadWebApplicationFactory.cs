@@ -36,6 +36,8 @@ public sealed class SanadWebApplicationFactory : WebApplicationFactory<Program>
 
     private SanadWebApplicationFactory(int loginPermitLimit, string environmentName)
     {
+        Environment.SetEnvironmentVariable("Payments__Gateway", "Fake");
+        Environment.SetEnvironmentVariable("Payments__Fake__WebhookSecret", WebhookSecret);
         _loginPermitLimit = loginPermitLimit;
         _environmentName = environmentName;
     }
