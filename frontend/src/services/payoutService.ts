@@ -1,69 +1,66 @@
-import type { ApiResponse } from '../types/api'
-import type {
-  AllocationItem,
-  AllocationRunResult,
-  CreatePayoutInput,
-  Payout,
-  PayoutStatus,
-} from '../types/payout'
-import { api } from './api'
-import { unwrapApiResponse } from './apiResponse'
+import { http } from './api'
+import { staffPageSize } from './staffService'
+import { normalizePayout, type Payout } from '../types/payouts'
 
-export async function listPayouts(status?: PayoutStatus): Promise<Payout[]> {
-  const { data } = await api.get<ApiResponse<Payout[]>>('/payouts', {
-    params: status ? { status, page: 1, pageSize: 50 } : { page: 1, pageSize: 50 },
-  })
-  return unwrapApiResponse(data, 'تعذر تحميل عمليات الصرف.')
+// Request bodies are UNVERIFIED where noted (the request DTOs are not in the upload). The controller
+// shows that fail, retry and reconcile-closure take NO body, so nothing is sent for them.
+
+export async function listPayouts(status: string, page: number): Promise<Payout[]> {
+  const params: Record<string, string | number> = { page, pageSize: staffPageSize }
+  if (status) params.status = status
+  const list = await http.get<unknown[]>('/payouts', params)
+  return list.map(normalizePayout)
 }
 
+export async function getPayout(id: string): Promise<Payout> {
+  return normalizePayout(await http.get(`/payouts/${id}`))
+}
+
+export interface CreatePayoutInput {
+  caseId: string
+  amount: number
+  method: string
+}
+
+/** UNVERIFIED body: { caseId, amount, method? }. */
 export async function createPayout(input: CreatePayoutInput): Promise<Payout> {
-  const { data } = await api.post<ApiResponse<Payout>>('/payouts', input)
-  return unwrapApiResponse(data, 'تعذر إنشاء طلب الصرف.')
+  const body: Record<string, unknown> = { caseId: input.caseId, amount: input.amount }
+  if (input.method) body.method = input.method
+  return normalizePayout(await http.post('/payouts', body))
 }
 
-export async function authorizePayout(
-  id: string,
-  options?: { amount?: number; isFinal?: boolean },
-): Promise<Payout> {
-  const { data } = await api.post<ApiResponse<Payout>>(`/payouts/${id}/authorize`, options ?? {})
-  return unwrapApiResponse(data, 'تعذر اعتماد عملية الصرف.')
+const withComment = (comment: string) => (comment ? { comment } : {})
+
+/** UNVERIFIED body: { comment? } (the controller accepts a missing body). */
+export async function authorizePayout(id: string, comment: string): Promise<Payout> {
+  return normalizePayout(await http.post(`/payouts/${id}/authorize`, withComment(comment)))
 }
 
-export async function approvePayoutAudit(id: string, comment?: string): Promise<Payout> {
-  const { data } = await api.post<ApiResponse<Payout>>(`/payouts/${id}/audit/approve`, {
-    comment: comment?.trim() || null,
-  })
-  return unwrapApiResponse(data, 'تعذر الموافقة على عملية الصرف.')
+/** UNVERIFIED body: { comment? }. */
+export async function approvePayoutAudit(id: string, comment: string): Promise<Payout> {
+  return normalizePayout(await http.post(`/payouts/${id}/audit/approve`, withComment(comment)))
 }
 
+/** UNVERIFIED body: { comment }. The brief requires a reason when returning to the Manager. */
 export async function returnPayoutAudit(id: string, comment: string): Promise<Payout> {
-  const { data } = await api.post<ApiResponse<Payout>>(`/payouts/${id}/audit/return`, {
-    comment: comment.trim(),
-  })
-  return unwrapApiResponse(data, 'تعذر إرجاع عملية الصرف للمدير.')
+  return normalizePayout(await http.post(`/payouts/${id}/audit/return`, { comment }))
 }
 
-export async function executePayout(id: string, reference: string): Promise<Payout> {
-  const { data } = await api.post<ApiResponse<Payout>>(`/payouts/${id}/execute`, {
-    reference: reference.trim(),
-  })
-  return unwrapApiResponse(data, 'تعذر تنفيذ عملية الصرف.')
+/** UNVERIFIED body: { transferReference } (ExecutePayoutRequest is not in the upload). */
+export async function executePayout(id: string, transferReference: string): Promise<Payout> {
+  return normalizePayout(await http.post(`/payouts/${id}/execute`, { transferReference }))
 }
 
-// Retries only the case-closure step of an executed final payout. The transfer is never repeated.
+/** The controller binds no body here, so the brief's "with a reason" cannot be sent. */
+export async function failPayout(id: string): Promise<Payout> {
+  return normalizePayout(await http.post(`/payouts/${id}/fail`))
+}
+
+export async function retryPayout(id: string): Promise<Payout> {
+  return normalizePayout(await http.post(`/payouts/${id}/retry`))
+}
+
+/** Retries only the case-closure step of an executed final payout; the transfer is never run again. */
 export async function reconcilePayoutClosure(id: string): Promise<Payout> {
-  const { data } = await api.post<ApiResponse<Payout>>(`/payouts/${id}/reconcile-closure`)
-  return unwrapApiResponse(data, 'تعذرت معالجة إغلاق الحالة بعد الصرف.')
-}
-
-export async function runAllocations(): Promise<AllocationRunResult> {
-  const { data } = await api.post<ApiResponse<AllocationRunResult>>('/allocations/run')
-  return unwrapApiResponse(data, 'تعذر تشغيل التوزيع التلقائي.')
-}
-
-export async function listAllocations(caseId?: string): Promise<AllocationItem[]> {
-  const { data } = await api.get<ApiResponse<AllocationItem[]>>('/allocations', {
-    params: caseId ? { caseId, page: 1, pageSize: 50 } : { page: 1, pageSize: 50 },
-  })
-  return unwrapApiResponse(data, 'تعذر تحميل سجل التخصيصات.')
+  return normalizePayout(await http.post(`/payouts/${id}/reconcile-closure`))
 }
