@@ -5,7 +5,7 @@ import { Button } from '../../components/Button'
 import { FormField } from '../../components/FormField'
 import { useTranslation } from '../../i18n/languageContext'
 import { parseAmount } from '../../lib/amount'
-import { savePendingDonation } from '../../lib/pendingDonation'
+import { fakeGatewayRefFromUrl, savePendingDonation } from '../../lib/pendingDonation'
 import { AuthLayout } from '../../layouts/AuthLayout'
 import { createGuestDonation } from '../../services/donationService'
 import { toApiError } from '../../services/errors'
@@ -43,7 +43,12 @@ export function GuestDonatePage() {
     try {
       const created = await createGuestDonation(parsed, email.trim())
       if (created.donationId && created.receiptToken) {
-        savePendingDonation({ kind: 'guest', donationId: created.donationId, receiptToken: created.receiptToken })
+        savePendingDonation({
+          kind: 'guest',
+          donationId: created.donationId,
+          receiptToken: created.receiptToken,
+          gatewayRef: fakeGatewayRefFromUrl(created.paymentUrl),
+        })
       }
       setResult(created)
     } catch (error) {

@@ -6,6 +6,7 @@ export interface PendingDonation {
   kind: 'guest' | 'donor'
   donationId: string
   receiptToken?: string
+  gatewayRef?: string
 }
 
 export function savePendingDonation(value: PendingDonation): void {
@@ -22,9 +23,25 @@ export function readPendingDonation(): PendingDonation | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<PendingDonation>
     if (typeof parsed.donationId !== 'string') return null
-    return { kind: parsed.kind === 'guest' ? 'guest' : 'donor', donationId: parsed.donationId, receiptToken: parsed.receiptToken }
+    return {
+      kind: parsed.kind === 'guest' ? 'guest' : 'donor',
+      donationId: parsed.donationId,
+      receiptToken: parsed.receiptToken,
+      gatewayRef: typeof parsed.gatewayRef === 'string' ? parsed.gatewayRef : undefined,
+    }
   } catch {
     return null
+  }
+}
+
+export function fakeGatewayRefFromUrl(paymentUrl: string | null): string | undefined {
+  if (!paymentUrl) return undefined
+  try {
+    const url = new URL(paymentUrl, window.location.origin)
+    const match = /^\/payments\/fake\/([^/]+)$/.exec(url.pathname)
+    return match ? decodeURIComponent(match[1]) : undefined
+  } catch {
+    return undefined
   }
 }
 

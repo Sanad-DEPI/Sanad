@@ -264,6 +264,14 @@ export const ar = {
       pendingNote: 'بانتظار تأكيد الدفع',
       expiredNote: 'انتهت مهلة الدفع',
     },
+    fakeGateway: {
+      title: 'محاكاة الدفع',
+      intro: 'بوابة دفع تجريبية للتطوير فقط',
+      ref: 'مرجع العملية',
+      succeed: 'نجاح الدفع',
+      fail: 'فشل الدفع',
+      notAvailable: 'هذه الصفحة متاحة في بيئة التطوير فقط',
+    },
   },
   workflowStatus: {
     draft: 'مسودة',

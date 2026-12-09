@@ -266,6 +266,14 @@ export const en: Translations = {
       pendingNote: 'Waiting for payment confirmation',
       expiredNote: 'Payment window expired',
     },
+    fakeGateway: {
+      title: 'Payment simulation',
+      intro: 'Development-only test payment gateway',
+      ref: 'Transaction reference',
+      succeed: 'Simulate successful payment',
+      fail: 'Simulate failed payment',
+      notAvailable: 'This page is available in development only.',
+    },
   },
   workflowStatus: {
     draft: 'Draft',

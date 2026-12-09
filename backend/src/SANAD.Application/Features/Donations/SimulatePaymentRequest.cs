@@ -10,4 +10,7 @@ public sealed class SimulatePaymentRequest
 
     [Required]
     public bool? Succeeded { get; init; }
+
+    [StringLength(64)]
+    public string? ReceiptToken { get; init; }
 }

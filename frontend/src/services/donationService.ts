@@ -63,3 +63,7 @@ export async function startRefund(donationId: string): Promise<Donation> {
 export async function resolveRefund(donationId: string, confirmedRefunded: boolean, reason: string): Promise<Donation> {
   return normalizeDonation(await http.post(`/donations/${donationId}/refund/resolve`, { confirmedRefunded, reason }))
 }
+/** POST /dev/payments/simulate (Donor, Development only: the backend answers 404 elsewhere). */
+export async function simulatePayment(gatewayRef: string, succeeded: boolean, receiptToken?: string): Promise<void> {
+  await http.post('/dev/payments/simulate', { gatewayRef, succeeded, receiptToken })
+}

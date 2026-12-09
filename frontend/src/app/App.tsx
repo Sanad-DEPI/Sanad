@@ -9,6 +9,7 @@ import { DonorReceiptPage } from '../features/donations/DonorReceiptPage'
 import { GuestDonatePage } from '../features/donations/GuestDonatePage'
 import { GuestReceiptPage } from '../features/donations/GuestReceiptPage'
 import { MyDonationsPage } from '../features/donations/MyDonationsPage'
+import { FakePaymentPage } from '../features/donations/FakePaymentPage'
 import { PaymentReturnPage } from '../features/donations/PaymentReturnPage'
 import { HomePage } from '../features/home/HomePage'
 import { StatusPage } from '../features/status/StatusPage'
@@ -55,6 +56,7 @@ export default function App() {
       <Route path="register" element={<RegisterPage />} />
       <Route path="donate" element={<DonateEntry />} />
       <Route path="donate/guest" element={<GuestDonatePage />} />
+      <Route path="payments/fake/:gatewayRef" element={<FakePaymentPage />} />
       <Route path="payments/return" element={<PaymentReturnPage />} />
       <Route path="receipts/guest/:donationId" element={<GuestReceiptPage />} />
 

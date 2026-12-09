@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Json;
 using SANAD.Application.Common;
+using SANAD.Application.Features.Donations;
 using SANAD.Domain.Constants;
 
 namespace SANAD.IntegrationTests;
@@ -102,6 +104,48 @@ public sealed class DevPaymentsEndpointTests(SanadWebApplicationFactory factory)
             new { gatewayRef = "fake-1", succeeded = true });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Simulate_GuestDonationWithReceiptToken_SucceedsWithoutAccount()
+    {
+        var createdResponse = await Client.PostAsJsonAsync(
+            "/api/donations/guest",
+            new { amount = 100m, receiptEmail = "guest-sim@example.test" });
+        var createdBody = await ReadApiAsync<GuestDonationResponse>(createdResponse);
+        Assert.Equal(HttpStatusCode.Created, createdResponse.StatusCode);
+        var created = Assert.IsType<GuestDonationResponse>(createdBody.Data);
+
+        var response = await SendAsync(
+            HttpMethod.Post,
+            SimulateUrl,
+            null,
+            new { gatewayRef = created.PaymentUrl.Split('/').Last(), succeeded = true, receiptToken = created.ReceiptToken });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var receipt = await Client.GetAsync(
+            $"/api/donations/guest/{created.DonationId}/receipt?token={created.ReceiptToken}");
+        Assert.Equal(HttpStatusCode.OK, receipt.StatusCode);
+    }
+
+    [Fact]
+    public async Task Simulate_GuestDonationWithWrongReceiptToken_ReturnsNotFound()
+    {
+        var createdResponse = await Client.PostAsJsonAsync(
+            "/api/donations/guest",
+            new { amount = 100m, receiptEmail = "guest-sim@example.test" });
+        var created = (await ReadApiAsync<GuestDonationResponse>(createdResponse)).Data!;
+
+        var response = await SendAsync(
+            HttpMethod.Post,
+            SimulateUrl,
+            null,
+            new { gatewayRef = created.PaymentUrl.Split('/').Last(), succeeded = true, receiptToken = "wrong" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var receipt = await Client.GetAsync(
+            $"/api/donations/guest/{created.DonationId}/receipt?token={created.ReceiptToken}");
+        Assert.Equal(HttpStatusCode.Conflict, receipt.StatusCode);
     }
 
     [Fact]

@@ -7,7 +7,7 @@ import { FormField } from '../../components/FormField'
 import { PageHeader } from '../../components/PageHeader'
 import { useTranslation } from '../../i18n/languageContext'
 import { parseAmount } from '../../lib/amount'
-import { savePendingDonation } from '../../lib/pendingDonation'
+import { fakeGatewayRefFromUrl, savePendingDonation } from '../../lib/pendingDonation'
 import { useAsync } from '../../lib/useAsync'
 import { createDonation, listCategories } from '../../services/donationService'
 import { toApiError } from '../../services/errors'
@@ -44,7 +44,13 @@ export function DonatePage() {
     setSubmitting(true)
     try {
       const created = await createDonation(categoryId, parsed)
-      if (created.donationId) savePendingDonation({ kind: 'donor', donationId: created.donationId })
+      if (created.donationId) {
+        savePendingDonation({
+          kind: 'donor',
+          donationId: created.donationId,
+          gatewayRef: fakeGatewayRefFromUrl(created.paymentUrl),
+        })
+      }
       setResult(created)
     } catch (error) {
       const apiError = toApiError(error)

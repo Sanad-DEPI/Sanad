@@ -1443,7 +1443,8 @@ a {
 }
 
 .app-nav {
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
   display: flex;
   gap: var(--space-1);
   overflow-x: auto;
@@ -1451,6 +1452,7 @@ a {
 }
 
 .app-nav__link {
+  flex: 0 0 auto;
   white-space: nowrap;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
@@ -1538,7 +1540,7 @@ a {
 }
 
 .app-header + .app-main {
-  padding-block-start: var(--space-6);
+  padding-block-start: calc(var(--header-height) + var(--space-6));
 }
 
 /* Shared data UI */
@@ -1663,6 +1665,94 @@ a {
 
 .auth-card--wide {
   max-width: 40rem;
+}
+
+.fake-payment-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  background:
+    radial-gradient(circle at 50% 0, var(--color-primary-soft), transparent 46%),
+    radial-gradient(circle at 100% 100%, var(--color-accent-soft), transparent 42%),
+    var(--color-bg);
+}
+
+.fake-payment-card {
+  width: 100%;
+  max-width: var(--preview-max);
+  border-block-start: var(--border-width-strong) solid var(--color-accent);
+  box-shadow: var(--shadow-md);
+}
+
+.fake-payment-card__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block-end: var(--space-4);
+}
+
+.fake-payment-card__mark {
+  width: var(--space-7);
+  height: var(--space-7);
+  flex: 0 0 var(--space-7);
+  font-size: var(--font-size-lg);
+}
+
+.fake-payment-card__title {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+}
+
+.fake-payment-card__intro {
+  width: fit-content;
+  margin-block-end: var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+}
+
+.fake-payment-card__reference {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-end: var(--space-5);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.fake-payment-card__reference-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.fake-payment-card__reference-value {
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.fake-payment-card__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (max-width: 28rem) {
+  .fake-payment-page {
+    padding: var(--space-3);
+  }
+
+  .fake-payment-card {
+    padding: var(--space-4);
+  }
+
+  .fake-payment-card__actions {
+    grid-template-columns: 1fr;
+  }
 }
 
 .plain-list {
@@ -1931,6 +2021,9 @@ a {
 
 /* ---- Unified header: app shell matches the transparent Home header ---- */
 .app-header {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-start: 0;
   background: transparent;
   border-bottom: 1px solid transparent;
   transition:

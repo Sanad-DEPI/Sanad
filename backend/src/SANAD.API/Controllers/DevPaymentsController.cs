@@ -14,7 +14,7 @@ public sealed class DevPaymentsController(
     IWebHostEnvironment environment) : ControllerBase
 {
     [HttpPost("simulate")]
-    [Authorize(Roles = AppRoles.Donor)]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(ApiResponse<string>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -28,19 +28,41 @@ public sealed class DevPaymentsController(
             return NotFound();
         }
 
-        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-                     ?? User.FindFirst("sub")?.Value
-                     ?? User.FindFirst("nameid")?.Value;
-        if (string.IsNullOrWhiteSpace(userId))
+        ServiceResult<WebhookOutcome> result;
+        if (!string.IsNullOrWhiteSpace(request.ReceiptToken))
         {
-            return Unauthorized(ApiResponse<string>.Fail("Token has no user identifier."));
+            result = await simulationService.SimulateGuestAsync(
+                request.GatewayRef!,
+                request.ReceiptToken,
+                request.Succeeded!.Value,
+                cancellationToken);
         }
+        else
+        {
+            if (User.Identity?.IsAuthenticated != true)
+            {
+                return Unauthorized(ApiResponse<string>.Fail("Authentication or a guest receipt token is required."));
+            }
 
-        var result = await simulationService.SimulateAsync(
-            userId,
-            request.GatewayRef!,
-            request.Succeeded!.Value,
-            cancellationToken);
+            if (!User.IsInRole(AppRoles.Donor))
+            {
+                return Forbid();
+            }
+
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                         ?? User.FindFirst("sub")?.Value
+                         ?? User.FindFirst("nameid")?.Value;
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return Unauthorized(ApiResponse<string>.Fail("Token has no user identifier."));
+            }
+
+            result = await simulationService.SimulateAsync(
+                userId,
+                request.GatewayRef!,
+                request.Succeeded!.Value,
+                cancellationToken);
+        }
 
         if (result.Succeeded)
         {
