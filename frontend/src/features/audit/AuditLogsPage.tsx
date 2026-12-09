@@ -1,114 +1,115 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Alert } from '../../components/Alert'
+import { useState, type FormEvent } from 'react'
 import { Button } from '../../components/Button'
-import { Card } from '../../components/Card'
+import { DataState } from '../../components/DataState'
 import { FormField } from '../../components/FormField'
-import { LoadingIndicator } from '../../components/LoadingIndicator'
+import { PageHeader } from '../../components/PageHeader'
+import { useTranslation } from '../../i18n/languageContext'
+import { auditPageSize, buildAuditQuery, filtersAreEmpty, hasInvalidRange, noAuditFilters, type AuditFilters } from '../../lib/auditFilters'
+import { useAsync } from '../../lib/useAsync'
 import { listAuditLogs } from '../../services/auditService'
-import { getApiErrorMessage } from '../../services/errors'
-import type { AuditLogRow } from '../../types/reports'
+import { Pager } from '../staff/Pager'
+import { FieldList } from '../manager/ResultView'
 
+/** Read-only audit log for the Manager and the Auditor. There are no edit or delete actions by design. */
 export function AuditLogsPage() {
-  const [rows, setRows] = useState<AuditLogRow[]>([])
-  const [entityName, setEntityName] = useState('')
-  const [entityId, setEntityId] = useState('')
-  const [action, setAction] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState('')
+  const { t, formatDate } = useTranslation()
+  const [draft, setDraft] = useState<AuditFilters>(noAuditFilters)
+  const [applied, setApplied] = useState<AuditFilters>(noAuditFilters)
+  const [page, setPage] = useState(1)
+  const invalidRange = hasInvalidRange(draft)
+  const state = useAsync(() => listAuditLogs(buildAuditQuery(applied, page)), [applied, page])
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError('')
-    listAuditLogs({
-      entityName: entityName.trim() || undefined,
-      entityId: entityId.trim() || undefined,
-      action: action.trim() || undefined,
-      take: 100,
-    })
-      .then(setRows)
-      .catch((reason: unknown) => setError(getApiErrorMessage(reason, 'تعذر تحميل سجل التدقيق.')))
-      .finally(() => setIsLoading(false))
-  }, [entityName, entityId, action])
+  const setField = (key: keyof AuditFilters) => (value: string) => setDraft((current) => ({ ...current, [key]: value }))
 
-  useEffect(() => {
-    load()
-    // The first load is unfiltered; later loads run only when the form is submitted.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  function submit(event: FormEvent) {
+  function apply(event: FormEvent) {
     event.preventDefault()
-    load()
+    if (invalidRange) return
+    setPage(1)
+    setApplied(draft)
+  }
+
+  function reset() {
+    setDraft(noAuditFilters)
+    setApplied(noAuditFilters)
+    setPage(1)
   }
 
   return (
-    <section className="page" dir="rtl" lang="ar">
-      <div className="page-heading">
-        <h1>سجل التدقيق</h1>
-        <p className="muted">
-          سجل للقراءة فقط، غير قابل للتعديل أو الحذف. يُسجَّل اطلاع الجهات المخوّلة على بيانات الهوية،
-          ولا تُخزَّن أرقام الهوية أو كلمات المرور أو محتوى الملفات.
-        </p>
-      </div>
+    <div className="page">
+      <PageHeader title={t('auditLogs.title')} intro={t('auditLogs.intro')} />
 
-      <Card title="تصفية">
-        <form onSubmit={submit} noValidate>
-          <FormField id="audit-entity-name" label="نوع الكيان (مثال: Family)" value={entityName} onChange={setEntityName} />
-          <FormField id="audit-entity-id" label="معرّف الكيان" value={entityId} onChange={setEntityId} />
-          <FormField id="audit-action" label="نوع الإجراء (مثال: FamilyIdentityViewed)" value={action} onChange={setAction} />
-          <Button type="submit" size="sm">
-            تصفية
-          </Button>
-        </form>
-      </Card>
+      <form className="card audit-filters" onSubmit={apply} aria-label={t('auditLogs.filters')}>
+        <FormField id="audit-entity-name" label={t('auditLogs.entityName')} value={draft.entityName} onChange={setField('entityName')} />
+        <FormField id="audit-entity-id" label={t('auditLogs.entityId')} value={draft.entityId} onChange={setField('entityId')} />
+        <FormField id="audit-action" label={t('auditLogs.action')} value={draft.action} onChange={setField('action')} />
+        <FormField id="audit-from" type="date" label={t('auditLogs.fromDate')} value={draft.fromDate} onChange={setField('fromDate')} />
+        <FormField
+          id="audit-to"
+          type="date"
+          label={t('auditLogs.toDate')}
+          value={draft.toDate}
+          onChange={setField('toDate')}
+          error={invalidRange ? t('auditLogs.rangeInvalid') : undefined}
+          hint={t('auditLogs.utcHint')}
+        />
+        <div className="filter-row audit-filters__actions">
+          <Button type="submit" disabled={invalidRange}>{t('auditLogs.apply')}</Button>
+          <Button variant="secondary" onClick={reset} disabled={filtersAreEmpty(draft) && filtersAreEmpty(applied)}>{t('auditLogs.reset')}</Button>
+        </div>
+      </form>
 
-      <Card title="السجلات">
-        {isLoading ? (
-          <LoadingIndicator label="جارٍ التحميل…" />
-        ) : error ? (
+      <DataState
+        state={state}
+        isEmpty={(rows) => rows.length === 0 && page === 1}
+        emptyText={filtersAreEmpty(applied) ? t('auditLogs.empty') : t('auditLogs.emptyFiltered')}
+      >
+        {(rows) => (
           <>
-            <Alert variant="error">{error}</Alert>
-            <Button variant="ghost" size="sm" onClick={load}>
-              إعادة المحاولة
-            </Button>
+            {rows.length === 0 && <p className="muted">{t('auditLogs.emptyPage')}</p>}
+            {rows.length > 0 && (
+              <div className="table-wrap">
+                <table className="table">
+                  <caption className="sr-only">{t('auditLogs.title')}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('auditLogs.when')}</th>
+                      <th scope="col">{t('auditLogs.action')}</th>
+                      <th scope="col">{t('auditLogs.entityName')}</th>
+                      <th scope="col">{t('auditLogs.entityId')}</th>
+                      <th scope="col">{t('auditLogs.actor')}</th>
+                      <th scope="col">{t('auditLogs.details')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row, index) => (
+                      <tr key={row.id ?? `${page}-${index}`}>
+                        <td>{row.occurredAtUtc ? formatDate(row.occurredAtUtc, { dateStyle: 'medium', timeStyle: 'medium' }) : '—'}</td>
+                        <td>{row.action ?? '—'}</td>
+                        <td>{row.entityName ?? '—'}</td>
+                        <td dir="ltr">{row.entityId ?? '—'}</td>
+                        <td dir="ltr">{row.actor ?? '—'}</td>
+                        <td className="audit-details-cell">
+                          {row.details || row.extra.length > 0 ? (
+                            <details className="audit-details">
+                              <summary>{t('auditLogs.show')}</summary>
+                              {row.details && <pre className="audit-details__text" dir="ltr">{row.details}</pre>}
+                              {row.extra.length > 0 && <FieldList fields={row.extra} />}
+                            </details>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </>
-        ) : rows.length === 0 ? (
-          <Alert variant="info">لا توجد سجلات مطابقة.</Alert>
-        ) : (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>الإجراء</th>
-                  <th>الكيان</th>
-                  <th>المعرّف</th>
-                  <th>المستخدم</th>
-                  <th>الوقت</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <bdi>{row.action}</bdi>
-                    </td>
-                    <td>
-                      <bdi>{row.entityName}</bdi>
-                    </td>
-                    <td>
-                      <bdi>{row.entityId}</bdi>
-                    </td>
-                    <td>
-                      <bdi>{row.userId ?? 'النظام'}</bdi>
-                    </td>
-                    <td>{new Date(row.at).toLocaleString('ar-EG')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         )}
-      </Card>
-    </section>
+      </DataState>
+
+      <Pager page={page} hasMore={(state.data?.length ?? 0) >= auditPageSize} onPage={setPage} />
+    </div>
   )
 }

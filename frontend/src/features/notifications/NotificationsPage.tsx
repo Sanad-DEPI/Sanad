@@ -1,148 +1,112 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
-import { Card } from '../../components/Card'
-import { LoadingIndicator } from '../../components/LoadingIndicator'
-import { getApiErrorMessage } from '../../services/errors'
-import {
-  getNotificationPreferences,
-  getUnreadCount,
-  listMyNotifications,
-  markAllNotificationsRead,
-  markNotificationRead,
-  updateNotificationPreferences,
-  type NotificationPreference,
-} from '../../services/notificationService'
-import type { NotificationRow } from '../../types/reports'
+import { DataState } from '../../components/DataState'
+import { PageHeader } from '../../components/PageHeader'
+import { useTranslation } from '../../i18n/languageContext'
+import { NOTIFICATIONS_CHANGED, notificationsPageSize } from '../../lib/notifications'
+import { humanizeKey } from '../../lib/genericFields'
+import { useAsync } from '../../lib/useAsync'
+import { toApiError } from '../../services/errors'
+import { listNotifications, markAllNotificationsRead, markNotificationRead } from '../../services/notificationService'
+import { Pager } from '../staff/Pager'
+import { NotificationPreferences } from './NotificationPreferences'
+import { useUnreadCount } from './useUnreadCount'
 
-const statusLabels: Record<string, string> = {
-  Queued: 'في الانتظار',
-  Sent: 'أُرسل',
-  Failed: 'فشل الإرسال',
-}
-
-const typeLabels: Record<string, string> = {
-  DonationImpact: 'تأثير التبرع',
-  PayoutImpact: 'تأثير الصرف',
-  CaseStatus: 'حالة الطلب',
-  SpecificNeedCovered: 'تغطية احتياج',
-  MonthlyReminder: 'تذكير شهري',
-}
-
+/** Inbox for every signed-in role. The server scopes everything to the current user. */
 export function NotificationsPage() {
-  const [rows, setRows] = useState<NotificationRow[]>([])
-  const [unread, setUnread] = useState(0)
-  const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [actionError, setActionError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [preferences, setPreferences] = useState<NotificationPreference[]>([])
-  const [preferenceError, setPreferenceError] = useState('')
-  const [savingPreferences, setSavingPreferences] = useState(false)
+  const { t, formatDate } = useTranslation()
+  const [page, setPage] = useState(1)
+  const [unreadOnly, setUnreadOnly] = useState(false)
+  const state = useAsync(
+    () => listNotifications({ take: notificationsPageSize, skip: (page - 1) * notificationsPageSize, unreadOnly }),
+    [page, unreadOnly],
+  )
+  const unread = useUnreadCount(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [busyAll, setBusyAll] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const busy = busyAll || busyId !== null
 
-  const load = useCallback(() => {
-    setIsLoading(true)
-    setError('')
-    Promise.all([listMyNotifications(), getUnreadCount()])
-      .then(([notifications, count]) => {
-        setRows(notifications)
-        setUnread(count)
-      })
-      .catch((reason: unknown) => setError(getApiErrorMessage(reason, 'تعذر تحميل الإشعارات.')))
-      .finally(() => setIsLoading(false))
-  }, [])
-
-  useEffect(() => {
-    load()
-    getNotificationPreferences()
-      .then(setPreferences)
-      .catch(() => setPreferences([]))
-  }, [load])
-
-  async function toggleEmail(type: string, enabled: boolean) {
-    const next = preferences.map((item) => (item.type === type ? { ...item, emailEnabled: enabled } : item))
-    setPreferences(next)
-    setPreferenceError('')
-    setSavingPreferences(true)
+  async function run(action: () => Promise<unknown>, done: string | null) {
+    setError(null)
+    setNotice(null)
     try {
-      const saved = await updateNotificationPreferences(
-        Object.fromEntries(next.map((item) => [item.type, item.emailEnabled])),
-      )
-      setPreferences(saved)
-    } catch (reason: unknown) {
-      setPreferenceError(getApiErrorMessage(reason, 'تعذر حفظ تفضيلات الإشعارات.'))
-      setPreferences(preferences)
-    } finally {
-      setSavingPreferences(false)
+      await action()
+      setNotice(done)
+      window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED))
+      state.reload()
+    } catch (reason) {
+      setError(toApiError(reason).message || t('common.loadFailed'))
     }
   }
 
-  async function markRead(id: string) {
-    setBusy(true)
-    setActionError('')
-    try {
-      await markNotificationRead(id)
-      setRows((current) => current.map((row) => (row.id === id ? { ...row, isRead: true } : row)))
-      setUnread((current) => Math.max(0, current - 1))
-    } catch (reason: unknown) {
-      setActionError(getApiErrorMessage(reason, 'تعذر تحديث حالة الإشعار.'))
-    } finally {
-      setBusy(false)
-    }
+  async function markOne(id: string) {
+    if (busy) return
+    setBusyId(id)
+    await run(() => markNotificationRead(id), null)
+    setBusyId(null)
   }
 
   async function markAll() {
-    setBusy(true)
-    setActionError('')
-    try {
-      await markAllNotificationsRead()
-      setRows((current) => current.map((row) => ({ ...row, isRead: true })))
-      setUnread(0)
-    } catch (reason: unknown) {
-      setActionError(getApiErrorMessage(reason, 'تعذر تحديث الإشعارات.'))
-    } finally {
-      setBusy(false)
-    }
+    if (busy) return
+    setBusyAll(true)
+    await run(() => markAllNotificationsRead(), t('notifications.allMarked'))
+    setBusyAll(false)
+  }
+
+  function changeFilter(next: boolean) {
+    setUnreadOnly(next)
+    setPage(1)
   }
 
   return (
-    <section className="page" dir="rtl" lang="ar">
-      <div className="page-heading">
-        <h1>الإشعارات</h1>
-        <p className="muted">غير المقروء: {unread}</p>
+    <div className="page">
+      <PageHeader
+        title={t('notifications.title')}
+        intro={t('notifications.intro')}
+        actions={
+          unread !== null && unread > 0 ? (
+            <Button variant="secondary" onClick={markAll} disabled={busy}>{t('notifications.markAll')}</Button>
+          ) : undefined
+        }
+      />
+
+      {notice && <Alert variant="success">{notice}</Alert>}
+      {error && <Alert variant="error">{error}</Alert>}
+
+      <div className="filter-row" role="group" aria-label={t('notifications.filter')}>
+        <Button size="sm" variant={unreadOnly ? 'secondary' : 'primary'} aria-pressed={!unreadOnly} onClick={() => changeFilter(false)}>{t('common.all')}</Button>
+        <Button size="sm" variant={unreadOnly ? 'primary' : 'secondary'} aria-pressed={unreadOnly} onClick={() => changeFilter(true)}>{t('notifications.unreadOnly')}</Button>
       </div>
 
-      <Card title="صندوق الإشعارات">
-        {actionError && <Alert variant="error">{actionError}</Alert>}
-        {isLoading ? (
-          <LoadingIndicator label="جارٍ التحميل…" />
-        ) : error ? (
+      <DataState
+        state={state}
+        isEmpty={(list) => list.length === 0 && page === 1}
+        emptyText={unreadOnly ? t('notifications.emptyUnread') : t('notifications.empty')}
+      >
+        {(list) => (
           <>
-            <Alert variant="error">{error}</Alert>
-            <Button variant="ghost" size="sm" onClick={load}>
-              إعادة المحاولة
-            </Button>
-          </>
-        ) : rows.length === 0 ? (
-          <Alert variant="info">لا توجد إشعارات.</Alert>
-        ) : (
-          <>
-            <Button variant="ghost" size="sm" disabled={busy || unread === 0} onClick={() => void markAll()}>
-              تحديد الكل كمقروء
-            </Button>
-            <ul className="notifications-list">
-              {rows.map((row) => (
-                <li key={row.id} className={row.isRead ? 'notification notification--read' : 'notification'}>
-                  <strong dir="auto">{row.subject}</strong>
-                  <p dir="auto">{row.body}</p>
-                  <small>
-                    {statusLabels[row.status] ?? row.status} · <bdi>{row.channel}</bdi> ·{' '}
-                    {new Date(row.createdAt).toLocaleString('ar-EG')}
-                  </small>
-                  {row.failureReason && <p className="muted">سبب الفشل: {row.failureReason}</p>}
-                  {!row.isRead && (
-                    <Button size="sm" disabled={busy} onClick={() => void markRead(row.id)}>
-                      تحديد كمقروء
+            {list.length === 0 && <p className="muted">{t('notifications.emptyPage')}</p>}
+            <ul className="notification-list">
+              {list.map((item) => (
+                <li key={item.id} className={`notification-item${item.read === true ? '' : ' notification-item--unread'}`}>
+                  <div className="notification-item__main">
+                    <p className="notification-item__title">
+                      {item.read !== true && <span className="notification-item__dot" aria-hidden="true" />}
+                      {item.title ?? (item.type ? humanizeKey(item.type) : t('notifications.untitled'))}
+                      {item.read !== true && <span className="sr-only"> ({t('notifications.unread')})</span>}
+                    </p>
+                    {item.body && <p className="notification-item__body">{item.body}</p>}
+                    <p className="muted notification-item__meta">
+                      {item.type && item.title ? `${humanizeKey(item.type)} · ` : ''}
+                      {item.createdAtUtc ? formatDate(item.createdAtUtc, { dateStyle: 'medium', timeStyle: 'short' }) : ''}
+                    </p>
+                  </div>
+                  {item.read !== true && (
+                    <Button size="sm" variant="secondary" onClick={() => markOne(item.id)} disabled={busy}>
+                      {t('notifications.markRead')}
                     </Button>
                   )}
                 </li>
@@ -150,34 +114,11 @@ export function NotificationsPage() {
             </ul>
           </>
         )}
-      </Card>
+      </DataState>
 
-      <Card title="تفضيلات البريد الإلكتروني">
-        <p className="muted">
-          يمكنك إيقاف رسائل البريد لنوع معين. تبقى الإشعارات داخل التطبيق دائمًا، وتبقى إيصالات الدفع
-          ضرورية.
-        </p>
-        {preferenceError && <Alert variant="error">{preferenceError}</Alert>}
-        {preferences.length === 0 ? (
-          <LoadingIndicator label="جارٍ تحميل التفضيلات…" />
-        ) : (
-          <ul className="stack">
-            {preferences.map((preference) => (
-              <li key={preference.type}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={preference.emailEnabled}
-                    disabled={savingPreferences}
-                    onChange={(event) => void toggleEmail(preference.type, event.target.checked)}
-                  />{' '}
-                  {typeLabels[preference.type] ?? preference.type}
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-    </section>
+      <Pager page={page} hasMore={(state.data?.length ?? 0) >= notificationsPageSize} onPage={setPage} />
+
+      <NotificationPreferences />
+    </div>
   )
 }
