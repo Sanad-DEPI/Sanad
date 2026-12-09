@@ -4,9 +4,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SANAD.Application.Features.Donations;
+using SANAD.Application.Features.Reports;
 using SANAD.Infrastructure.Configuration;
 using SANAD.Infrastructure.Payments;
 using SANAD.Infrastructure.Persistence.Repositories;
+using SANAD.Infrastructure.Reports;
 
 namespace SANAD.Infrastructure.DependencyInjection;
 
@@ -49,6 +51,7 @@ public static class DonationsServiceCollectionExtensions
             throw new NotSupportedException($"Payment gateway '{gateway}' is not supported.");
         }
 
+        services.AddSingleton<IDonationReceiptPdfRenderer, DonationReceiptPdfRenderer>();
         services.AddScoped<IDonationStore, DonationStore>();
         services.AddScoped<IDonationService, DonationService>();
         services.AddScoped<IPaymentWebhookService, PaymentWebhookService>();
