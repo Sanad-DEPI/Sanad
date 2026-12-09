@@ -1,9 +1,11 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SANAD.Application.Common;
 using SANAD.Application.Features.Audit;
 using SANAD.Application.Features.Donations;
+using SANAD.Application.Features.Reports;
 using SANAD.Domain.Constants;
 
 namespace SANAD.API.Controllers;
@@ -17,6 +19,7 @@ namespace SANAD.API.Controllers;
 [Route("api/donations")]
 public sealed class DonationsController(
     IDonationService donationService,
+    IDonationReceiptPdfRenderer receiptPdfRenderer,
     IAuditTrail auditTrail) : ControllerBase
 {
     /// <summary>
@@ -132,6 +135,53 @@ public sealed class DonationsController(
     }
 
     /// <summary>
+    /// Downloads the receipt of one successful donation owned by the signed-in donor as a PDF.
+    /// The language comes from the lang query value (ar or en), then the Accept-Language header,
+    /// and defaults to Arabic. The X-Report-Sha256 header carries the SHA-256 of the file.
+    /// Errors use the same status codes as the JSON receipt.
+    /// </summary>
+    [HttpGet("{id:guid}/receipt/pdf")]
+    [Authorize(Roles = AppRoles.Donor)]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/pdf")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GetReceiptPdfAsync(
+        Guid id,
+        [FromQuery] string? lang,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized(ApiResponse<DonationReceiptDto>.Fail("Token has no user identifier."));
+        }
+
+        var result = await donationService.GetReceiptAsync(id, userId, cancellationToken);
+        return ToPdfResult(result, lang);
+    }
+
+    /// <summary>
+    /// Downloads one guest receipt as a PDF when the request includes the token issued at guest
+    /// checkout. A missing or wrong token and an unknown donation both return 404.
+    /// </summary>
+    [HttpGet("guest/{id:guid}/receipt/pdf")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK, "application/pdf")]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GetGuestReceiptPdfAsync(
+        Guid id,
+        [FromQuery] string? token,
+        [FromQuery] string? lang,
+        CancellationToken cancellationToken)
+    {
+        var result = await donationService.GetGuestReceiptAsync(id, token ?? string.Empty, cancellationToken);
+        return ToPdfResult(result, lang);
+    }
+
+    /// <summary>
     /// Manager and Treasurer view of donations. Results are paged; page is 1-based and pageSize is
     /// clamped to 1..100.
     /// </summary>
@@ -211,6 +261,20 @@ public sealed class DonationsController(
         }
 
         return ToActionResult(result, StatusCodes.Status200OK);
+    }
+
+    private IActionResult ToPdfResult(ServiceResult<DonationReceiptDto> result, string? lang)
+    {
+        if (!result.Succeeded || result.Value is null)
+        {
+            return ToActionResult(result, StatusCodes.Status200OK);
+        }
+
+        var language = ReportLanguageResolver.Resolve(lang, Request.Headers.AcceptLanguage.ToString());
+        var bytes = receiptPdfRenderer.Render(result.Value, language);
+
+        Response.Headers["X-Report-Sha256"] = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        return File(bytes, "application/pdf", $"receipt-{result.Value.ReceiptNumber}.pdf");
     }
 
     private string? GetUserId()
