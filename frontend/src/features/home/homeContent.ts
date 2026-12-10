@@ -50,8 +50,6 @@ export interface UpdateItem {
 
 export interface HomeContent {
   brand: string
-  nav: NavItem[]
-  header: { donate: string; login: string; menu: string; close: string; switchTo: string; switchLabel: string }
   hero: {
     eyebrow: string
     title: string
@@ -105,21 +103,6 @@ export interface HomeContent {
 
 const ar: HomeContent = {
   brand: 'سَنَد',
-  nav: [
-    { id: 'campaigns', label: 'الحملات' },
-    { id: 'impact', label: 'الأثر' },
-    { id: 'approach', label: 'كيف نعمل' },
-    { id: 'stories', label: 'حكايات' },
-    { id: 'contact', label: 'تواصل' },
-  ],
-  header: {
-    donate: 'تبرّع الآن',
-    login: 'تسجيل الدخول',
-    menu: 'القائمة',
-    close: 'إغلاق',
-    switchTo: 'English',
-    switchLabel: 'التبديل إلى اللغة الإنجليزية',
-  },
   hero: {
     eyebrow: 'أثرٌ يبدأ بلُطف',
     title: 'نصنع حياةً أفضل، بكم',
@@ -387,21 +370,6 @@ const ar: HomeContent = {
 
 const en: HomeContent = {
   brand: 'Sanad',
-  nav: [
-    { id: 'campaigns', label: 'Campaigns' },
-    { id: 'impact', label: 'Impact' },
-    { id: 'approach', label: 'Approach' },
-    { id: 'stories', label: 'Stories' },
-    { id: 'contact', label: 'Contact' },
-  ],
-  header: {
-    donate: 'Donate now',
-    login: 'Log in',
-    menu: 'Menu',
-    close: 'Close',
-    switchTo: 'عربي',
-    switchLabel: 'Switch to Arabic',
-  },
   hero: {
     eyebrow: 'Impact through kindness',
     title: 'Making life better, through you',

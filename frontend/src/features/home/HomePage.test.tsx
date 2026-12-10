@@ -22,7 +22,7 @@ describe('HomePage', () => {
     const user = userEvent.setup()
     const { container } = renderApp(['/'])
 
-    await user.click(await screen.findByRole('button', { name: 'التبديل إلى اللغة الإنجليزية' }))
+    await user.click(await screen.findByRole('button', { name: 'التبديل إلى الإنجليزية' }))
 
     expect(screen.getByRole('heading', { level: 1, name: 'Making life better, through you' })).toBeInTheDocument()
     expect(container.querySelector('.site')).toHaveAttribute('dir', 'ltr')

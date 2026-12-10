@@ -1,13 +1,13 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useState, type CSSProperties, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useLanguage } from '../../app/i18n/useLanguage'
 import { Progress } from '../../components/Progress'
+import { AppHeader } from '../../layouts/AppHeader'
 import { GiveCard } from './GiveCard'
 import { homeContent, type HomeContent, type StatItem } from './homeContent'
 import { useCountUp, useInView } from './hooks'
 import { Reveal } from './Reveal'
 import { Scene } from './Scenes'
-import { SiteHeader } from './SiteHeader'
 import './home.css'
 
 function StatCard({ stat, index }: { stat: StatItem; index: number }) {
@@ -388,17 +388,10 @@ function Footer({ content }: { content: HomeContent }) {
 export function HomePage() {
   const { language, direction } = useLanguage()
   const content = homeContent[language]
-  const { hash } = useLocation()
-
-  useEffect(() => {
-    if (!hash) return
-    const target = document.getElementById(hash.slice(1))
-    target?.scrollIntoView()
-  }, [hash])
 
   return (
     <div className="site" dir={direction} lang={language}>
-      <SiteHeader />
+      <AppHeader variant="overlay" />
       <main>
         <Hero content={content} />
         <Impact content={content} />

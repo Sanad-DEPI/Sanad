@@ -156,151 +156,6 @@ body:has(.site),
   stop-color: var(--color-accent-soft);
 }
 
-header.top-nav {
-  position: fixed;
-  inset-block-start: 0;
-  inset-inline: 0;
-  z-index: var(--z-header);
-  color: var(--color-cream);
-  transition:
-    background var(--duration-medium) var(--ease-out),
-    box-shadow var(--duration-medium) var(--ease-out),
-    color var(--duration-medium) var(--ease-out);
-}
-
-header.top-nav:not(.top-nav--solid) {
-  background: transparent;
-  box-shadow: none;
-  border: 0;
-}
-
-header.top-nav:not(.top-nav--solid)::before {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 0;
-  height: calc(var(--header-height) + var(--space-5));
-  background: linear-gradient(to bottom, var(--color-scrim-start), transparent);
-  pointer-events: none;
-  z-index: -1;
-}
-
-.site .top-nav--solid {
-  background: var(--color-header-glass);
-  color: var(--color-cream);
-  border-block-end: var(--border-width) solid var(--color-cream-line);
-  backdrop-filter: blur(var(--space-4)) saturate(1.4);
-  -webkit-backdrop-filter: blur(var(--space-4)) saturate(1.4);
-}
-
-header.top-nav.top-nav--page {
-  position: sticky;
-  background: var(--color-header-glass);
-  color: var(--color-cream);
-  border-block-end: var(--border-width) solid var(--color-cream-line);
-  backdrop-filter: blur(var(--space-4)) saturate(1.4);
-  -webkit-backdrop-filter: blur(var(--space-4)) saturate(1.4);
-}
-
-.top-nav__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-5);
-  height: var(--header-height);
-  max-width: var(--container-wide);
-  margin-inline: auto;
-  padding-inline: var(--space-5);
-}
-
-.top-nav__brand {
-  display: inline-flex;
-  align-items: center;
-}
-
-.top-nav__logo {
-  display: block;
-  height: calc(var(--header-height) - var(--space-5));
-  width: auto;
-}
-
-.top-nav__nav {
-  display: none;
-  gap: var(--space-5);
-}
-
-.top-nav__link,
-.top-nav__login {
-  color: inherit;
-  font-weight: var(--font-weight-medium);
-  font-size: var(--font-size-sm);
-  opacity: 0.9;
-}
-
-.top-nav__link:hover,
-.top-nav__login:hover {
-  opacity: 1;
-  color: var(--color-accent);
-}
-
-.top-nav__cluster {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  white-space: nowrap;
-}
-
-.top-nav__cluster .button {
-  display: none;
-}
-
-.top-nav__login {
-  display: none;
-}
-
-.top-nav__lang,
-.top-nav__toggle {
-  min-height: var(--control-height-sm);
-  padding-inline: var(--space-4);
-  border: var(--border-width) solid currentColor;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition);
-}
-
-.top-nav__lang:hover,
-.top-nav__toggle:hover {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-}
-
-.top-nav__drawer {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  background: var(--color-header-glass);
-  border-block-start: var(--border-width) solid var(--color-cream-line);
-  backdrop-filter: blur(var(--space-4));
-  -webkit-backdrop-filter: blur(var(--space-4));
-}
-
-.top-nav__drawer[hidden] {
-  display: none;
-}
-
-.top-nav__drawer-link {
-  padding-block: var(--space-3);
-  color: var(--color-cream);
-  font-weight: var(--font-weight-medium);
-  border-block-end: var(--border-width) solid var(--color-cream-line);
-}
-
 .masthead {
   position: relative;
   display: flex;
@@ -1066,35 +921,13 @@ header.top-nav.top-nav--page {
 }
 
 @media (min-width: 40rem) {
-  .top-nav__cluster .button {
-    display: inline-flex;
-  }
-
-  .top-nav__cluster {
-    gap: var(--space-4);
-  }
-
-
   .updates__grid,
   .goals__grid {
     grid-template-columns: repeat(2, 1fr);
   }
-
-  .top-nav__login {
-    display: inline;
-  }
 }
 
 @media (min-width: 60rem) {
-  .top-nav__nav {
-    display: flex;
-  }
-
-  .top-nav__toggle,
-  .top-nav__drawer {
-    display: none;
-  }
-
   .masthead__grid {
     grid-template-columns: 1.15fr 0.85fr;
   }

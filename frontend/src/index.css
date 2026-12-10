@@ -1331,7 +1331,7 @@ a {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: var(--space-6) var(--space-4) var(--space-8);
+  padding: calc(var(--header-height) + var(--space-6)) var(--space-4) var(--space-8);
 }
 
 .auth-card {
@@ -1461,6 +1461,7 @@ a {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin-inline-start: auto;
 }
 
 .user-menu {
@@ -2317,6 +2318,15 @@ a {
   border-color: var(--color-primary);
 }
 
+.payment-method:disabled {
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+
+.payment-method:disabled:hover {
+  border-color: var(--color-border);
+}
+
 .payment-method--selected {
   border-color: var(--color-secondary);
   background: var(--color-primary-soft);
@@ -2698,11 +2708,12 @@ a {
   margin-inline-start: var(--space-2);
 }
 
-/* ---- Unified header: app shell matches the transparent Home header ---- */
+/* ---- Unified header: the original Home chrome on every page ---- */
 .app-header {
   position: fixed;
   inset-inline: 0;
   inset-block-start: 0;
+  color: var(--color-cream);
   background: transparent;
   border-bottom: 1px solid transparent;
   transition:
@@ -2711,37 +2722,213 @@ a {
     box-shadow var(--duration-medium) var(--ease-out);
 }
 
-.app-header--scrolled {
-  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
-  border-bottom-color: var(--color-border);
+.app-header:not(.app-header--solid)::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  height: calc(var(--header-height) + var(--space-5));
+  background: linear-gradient(to bottom, var(--color-scrim-start), transparent);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.app-header--page {
+  background: var(--color-primary-deep);
+  border-bottom-color: var(--color-cream-line);
+  box-shadow: var(--shadow-sm);
+}
+
+.app-header--overlay.app-header--solid {
+  background: var(--color-header-glass);
+  border-bottom-color: var(--color-cream-line);
   box-shadow: var(--shadow-sm);
   backdrop-filter: blur(var(--space-4)) saturate(1.4);
   -webkit-backdrop-filter: blur(var(--space-4)) saturate(1.4);
 }
 
 .app-nav__link {
-  color: var(--color-primary);
+  position: relative;
+  color: var(--color-cream);
+  opacity: 0.9;
   font-weight: var(--font-weight-medium);
+  transition: color var(--transition), opacity var(--transition);
 }
 
-.app-nav__link:hover {
-  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+.app-nav__link::after {
+  content: '';
+  position: absolute;
+  inset-block-end: var(--space-1);
+  inset-inline: var(--space-3);
+  block-size: var(--border-width-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform var(--duration-medium) var(--ease-out);
 }
 
+.app-nav__link:hover,
 .app-nav__link.active {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  color: var(--color-accent);
+  opacity: 1;
+  background: transparent;
 }
 
-.user-menu__trigger {
-  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+.app-nav__link:hover::after,
+.app-nav__link.active::after {
+  transform: scaleX(1);
 }
 
-/* The account panel sits inside the cream Home header: keep its text dark. */
-.top-nav .user-menu__panel {
-  color: var(--color-text);
+.notification-bell {
+  color: var(--color-cream);
 }
 
-.top-nav .user-menu__trigger {
-  color: var(--color-text);
+.notification-bell:hover,
+.notification-bell.active {
+  background: color-mix(in srgb, var(--color-cream) 15%, transparent);
+}
+
+.app-header__toggle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--control-height-sm);
+  block-size: var(--control-height-sm);
+  padding: 0;
+  border: 1px solid var(--color-cream-line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-cream);
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.app-header__toggle:hover {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.app-header__bars {
+  display: grid;
+  gap: var(--space-1);
+  inline-size: var(--space-5);
+}
+
+.app-header__bar {
+  display: block;
+  inline-size: 100%;
+  block-size: var(--border-width-strong);
+  border-radius: var(--radius-full);
+  background: currentColor;
+  transform-origin: center;
+  transition: transform var(--duration-medium) var(--ease-out), opacity var(--transition);
+}
+
+.app-header__toggle--open .app-header__bar:nth-child(1) {
+  transform: translateY(calc(var(--space-1) + var(--border-width-strong))) rotate(45deg);
+}
+
+.app-header__toggle--open .app-header__bar:nth-child(2) {
+  opacity: 0;
+  transform: scaleX(0);
+}
+
+.app-header__toggle--open .app-header__bar:nth-child(3) {
+  transform: translateY(calc(-1 * (var(--space-1) + var(--border-width-strong)))) rotate(-45deg);
+}
+
+.app-nav-drawer {
+  display: grid;
+  gap: var(--space-1);
+  max-height: calc(100vh - var(--header-height));
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--color-primary-deep);
+  border-block-start: 1px solid var(--color-cream-line);
+  overflow-y: auto;
+  animation: app-drawer-in var(--duration-medium) var(--ease-out);
+}
+
+.app-nav-drawer[hidden] {
+  display: none;
+}
+
+.app-nav-drawer__link {
+  padding-block: var(--space-3);
+  color: var(--color-cream);
+  font-weight: var(--font-weight-medium);
+  border-block-end: 1px solid var(--color-cream-line);
+  animation: app-link-in var(--duration-medium) var(--ease-out) both;
+}
+
+.app-nav-drawer__link:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.app-nav-drawer__link:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.app-nav-drawer__link:nth-child(4) {
+  animation-delay: 120ms;
+}
+
+.app-nav-drawer__link:nth-child(5) {
+  animation-delay: 160ms;
+}
+
+.app-nav-drawer__link:nth-child(6) {
+  animation-delay: 200ms;
+}
+
+.app-nav-drawer__link:nth-child(7) {
+  animation-delay: 240ms;
+}
+
+.app-nav-drawer__link:nth-child(8) {
+  animation-delay: 280ms;
+}
+
+.app-nav-drawer__link.active {
+  color: var(--color-accent);
+}
+
+@keyframes app-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-2)));
+  }
+}
+
+@keyframes app-link-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-header,
+  .app-nav__link,
+  .app-nav__link::after,
+  .app-header__toggle,
+  .app-header__bar,
+  .app-nav-drawer,
+  .app-nav-drawer__link {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 59.99rem) {
+  .app-nav {
+    display: none;
+  }
+}
+
+@media (min-width: 60rem) {
+  .app-header__toggle,
+  .app-nav-drawer {
+    display: none;
+  }
 }
