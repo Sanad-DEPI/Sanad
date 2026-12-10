@@ -55,18 +55,24 @@ export function DonatePage() {
     setSubmitting(true)
     try {
       const created = await createDonation(selectedCategoryId, parsed, paymentMethod)
+      const fakeGatewayRef = fakeGatewayRefFromUrl(created.paymentUrl)
       if (created.donationId) {
         savePendingDonation({
           kind: 'donor',
           donationId: created.donationId,
-          gatewayRef: fakeGatewayRefFromUrl(created.paymentUrl),
+          gatewayRef: fakeGatewayRef,
           paymentUrl: created.paymentUrl ?? undefined,
           amount: created.amount ?? undefined,
           fee: created.fee ?? undefined,
           currency: created.currency ?? undefined,
         })
       }
-      // The gateway shows the amount, fee and total, so go straight to it.
+      // The gateway shows the amount, fee and total, so go straight to it. The simulation
+      // page is served by this app, so open it on the current origin instead of the URL host.
+      if (fakeGatewayRef) {
+        window.location.assign(`/payments/fake/${encodeURIComponent(fakeGatewayRef)}`)
+        return
+      }
       if (created.paymentUrl) {
         window.location.assign(created.paymentUrl)
         return
