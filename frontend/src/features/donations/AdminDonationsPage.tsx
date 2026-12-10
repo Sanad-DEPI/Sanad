@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { SelectField } from '../../components/SelectField'
 import { StatusBadge } from '../../components/StatusBadge'
 import { useTranslation } from '../../i18n/languageContext'
+import { categoryLabel } from '../../lib/categoryLabel'
 import { canStartRefund, distinct, filterDonations, hasPendingRefund, noDonationFilters, type DonationFilters } from '../../lib/donationAdmin'
 import { shortId } from '../../lib/shortId'
 import { useAsync } from '../../lib/useAsync'
@@ -36,7 +37,7 @@ const statusOptions = [
  * one. Both actions ask for confirmation, and resolving needs a reason. Filters apply to the loaded page.
  */
 export function AdminDonationsPage() {
-  const { t, formatDate } = useTranslation()
+  const { t, language, formatDate } = useTranslation()
   const { hasRole } = useAuth()
   const isManager = hasRole(AppRoles.Manager)
   const [page, setPage] = useState(1)
@@ -104,7 +105,7 @@ export function AdminDonationsPage() {
         <p className="muted">{t('adminDonations.filters.scope')}</p>
         <div className="filter-row">
           <SelectField id="donation-status" label={t('donation.status')} value={filters.status} onChange={setFilter('status')} options={statusOptions.map((option) => ({ value: option.value, label: t(option.key) }))} placeholder={t('common.all')} />
-          <SelectField id="donation-category" label={t('donation.category')} value={filters.category} onChange={setFilter('category')} options={categories.map((value) => ({ value, label: value }))} placeholder={t('common.all')} />
+          <SelectField id="donation-category" label={t('donation.category')} value={filters.category} onChange={setFilter('category')} options={categories.map((value) => ({ value, label: categoryLabel(t, value, language) }))} placeholder={t('common.all')} />
           <FormField id="donation-from" type="date" label={t('adminDonations.filters.from')} value={filters.from} onChange={setFilter('from')} />
           <FormField id="donation-to" type="date" label={t('adminDonations.filters.to')} value={filters.to} onChange={setFilter('to')} />
           <Button variant="secondary" onClick={() => setFilters(noDonationFilters)}>{t('adminDonations.filters.clear')}</Button>
@@ -136,7 +137,7 @@ export function AdminDonationsPage() {
                         <tr key={row.id}>
                           <td>{row.createdAtUtc ? formatDate(row.createdAtUtc, { dateStyle: 'medium' }) : '—'}</td>
                           <td title={row.id}>{label(row)}</td>
-                          <td>{row.categoryName ?? t('donation.generalFund')}</td>
+                          <td>{row.categoryName ? categoryLabel(t, row.categoryName, language) : t('donation.generalFund')}</td>
                           <td><Money value={row.amount} currency={row.currency} /></td>
                           <td><StatusBadge status={row.status} /></td>
                           <td>

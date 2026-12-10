@@ -7,6 +7,7 @@ import { FormField } from '../../components/FormField'
 import { PageHeader } from '../../components/PageHeader'
 import { useTranslation } from '../../i18n/languageContext'
 import { parseAmount } from '../../lib/amount'
+import { categoryLabel } from '../../lib/categoryLabel'
 import { fakeGatewayRefFromUrl, savePendingDonation } from '../../lib/pendingDonation'
 import { useAsync } from '../../lib/useAsync'
 import { createDonation, listCategories } from '../../services/donationService'
@@ -30,8 +31,7 @@ export function DonatePage() {
   const [paymentMethod, setPaymentMethod] = useState('card')
   const cooldown = useCooldown()
 
-  const label = (category: DonationCategory) =>
-    category.name[language] ?? category.name.plain ?? category.name.ar ?? category.name.en ?? category.id
+  const label = (category: DonationCategory) => categoryLabel(t, category.name, language, category.id)
 
   const generalId =
     categories.data?.find((category) => {

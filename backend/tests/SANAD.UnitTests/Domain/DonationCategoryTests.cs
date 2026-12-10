@@ -7,8 +7,13 @@ public class DonationCategoryTests
 {
     [Theory]
     [InlineData(DonationCategoryNames.General)]
+    [InlineData(DonationCategoryNames.Food)]
     [InlineData(DonationCategoryNames.Education)]
     [InlineData(DonationCategoryNames.Health)]
+    [InlineData(DonationCategoryNames.Clothing)]
+    [InlineData(DonationCategoryNames.Housing)]
+    [InlineData(DonationCategoryNames.EmergencyRelief)]
+    [InlineData(DonationCategoryNames.OrphanSupport)]
     public void Create_AcceptsKnownNames(string name)
     {
         var category = DonationCategory.Create(name);

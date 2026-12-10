@@ -34,4 +34,19 @@ describe('DonatePage', () => {
 
     expect(await screen.findByLabelText('Donation category')).toHaveValue('general-id')
   })
+
+  it('shows Arabic category names in the dropdown', async () => {
+    setLanguage('ar')
+    vi.spyOn(donationService, 'listCategories').mockResolvedValue([
+      { id: 'food-id', name: { ar: null, en: null, plain: 'Food' } },
+      { id: 'clothing-id', name: { ar: null, en: null, plain: 'Clothing' } },
+    ])
+
+    renderPage()
+
+    const select = await screen.findByLabelText('مجال التبرع')
+    expect(select).toHaveValue('')
+    expect(screen.getByRole('option', { name: 'غذاء' })).toHaveValue('food-id')
+    expect(screen.getByRole('option', { name: 'ملابس' })).toHaveValue('clothing-id')
+  })
 })

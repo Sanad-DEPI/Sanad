@@ -6,6 +6,7 @@ import { Money } from '../../components/Money'
 import { PageHeader } from '../../components/PageHeader'
 import { StatusBadge } from '../../components/StatusBadge'
 import { useTranslation } from '../../i18n/languageContext'
+import { categoryLabel } from '../../lib/categoryLabel'
 import { useAsync } from '../../lib/useAsync'
 import { listMyDonations } from '../../services/donationService'
 import type { Donation } from '../../types/donations'
@@ -15,7 +16,7 @@ const isExpiredPending = (donation: Donation) =>
   donation.status?.toLowerCase() === 'pending' && donation.expiresAtUtc !== null && Date.parse(donation.expiresAtUtc) < Date.now()
 
 export function MyDonationsPage() {
-  const { t, formatDate } = useTranslation()
+  const { t, language, formatDate } = useTranslation()
   const state = useAsync(listMyDonations, [])
   const [filter, setFilter] = useState<string | null>(null)
 
@@ -60,7 +61,7 @@ export function MyDonationsPage() {
                   {rows.map((donation) => (
                     <tr key={donation.id}>
                       <td>{donation.createdAtUtc ? formatDate(donation.createdAtUtc, { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</td>
-                      <td>{donation.categoryName ?? t('donation.generalFund')}</td>
+                      <td>{donation.categoryName ? categoryLabel(t, donation.categoryName, language) : t('donation.generalFund')}</td>
                       <td><Money value={donation.amount} currency={donation.currency} /></td>
                       <td><Money value={donation.fee} currency={donation.currency} /></td>
                       <td><StatusBadge status={donation.status} /></td>
