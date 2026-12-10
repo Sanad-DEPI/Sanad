@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useLanguage } from '../../app/i18n/useLanguage'
 import { Progress } from '../../components/Progress'
 import { GiveCard } from './GiveCard'
@@ -251,56 +251,12 @@ function Goals({ content }: { content: HomeContent }) {
   )
 }
 
-function Voices({ content }: { content: HomeContent }) {
-  const [index, setIndex] = useState(0)
-  const items = content.voices.items
-  const item = items[index]
-
-  return (
-    <section className="voices" id="stories">
-      <div className="wrap">
-        <Reveal className="section-head">
-          <h2 className="section-head__title">{content.voices.title}</h2>
-          <p className="section-head__text">{content.voices.text}</p>
-        </Reveal>
-        <div className="voices__body">
-          <figure className="voices__quote" key={index}>
-            <blockquote>{item.quote}</blockquote>
-            <figcaption>{item.who}</figcaption>
-            <div className="voices__controls">
-              <button
-                type="button"
-                className="round-button"
-                aria-label={content.voices.previous}
-                onClick={() => setIndex((index - 1 + items.length) % items.length)}
-              >
-                <span aria-hidden="true" className="round-button__arrow round-button__arrow--previous" />
-              </button>
-              <button
-                type="button"
-                className="round-button"
-                aria-label={content.voices.next}
-                onClick={() => setIndex((index + 1) % items.length)}
-              >
-                <span aria-hidden="true" className="round-button__arrow" />
-              </button>
-            </div>
-          </figure>
-          <div className="voices__photo" key={item.scene + index}>
-            <Scene name={item.scene} />
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
 function Updates({ content }: { content: HomeContent }) {
   const { formatDate } = useLanguage()
   const copy = content.updates
 
   return (
-    <section className="updates">
+    <section className="updates" id="stories">
       <div className="wrap">
         <Reveal className="section-head section-head--row">
           <h2 className="section-head__title">{copy.title}</h2>
@@ -432,6 +388,13 @@ function Footer({ content }: { content: HomeContent }) {
 export function HomePage() {
   const { language, direction } = useLanguage()
   const content = homeContent[language]
+  const { hash } = useLocation()
+
+  useEffect(() => {
+    if (!hash) return
+    const target = document.getElementById(hash.slice(1))
+    target?.scrollIntoView()
+  }, [hash])
 
   return (
     <div className="site" dir={direction} lang={language}>
@@ -443,7 +406,6 @@ export function HomePage() {
         <Work content={content} />
         <Campaigns content={content} />
         <Goals content={content} />
-        <Voices content={content} />
         <Updates content={content} />
         <Wall content={content} />
       </main>

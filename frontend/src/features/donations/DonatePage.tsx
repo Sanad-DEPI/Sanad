@@ -33,13 +33,20 @@ export function DonatePage() {
   const label = (category: DonationCategory) =>
     category.name[language] ?? category.name.plain ?? category.name.ar ?? category.name.en ?? category.id
 
+  const generalId =
+    categories.data?.find((category) => {
+      const name = category.name.plain ?? category.name.en ?? category.name.ar ?? ''
+      return name.trim().toLowerCase() === 'general'
+    })?.id ?? ''
+  const selectedCategoryId = categoryId || generalId
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     if (submitting || cooldown.active) return
     const parsed = parseAmount(amount)
     const next: typeof errors = {}
     if (parsed === null) next.amount = t('donation.amountInvalid')
-    if (!categoryId) next.category = t('donation.categoryRequired')
+    if (!selectedCategoryId) next.category = t('donation.categoryRequired')
     setErrors(next)
     setFormError(null)
     if (!canProceed) return
@@ -47,7 +54,7 @@ export function DonatePage() {
 
     setSubmitting(true)
     try {
-      const created = await createDonation(categoryId, parsed, paymentMethod)
+      const created = await createDonation(selectedCategoryId, parsed, paymentMethod)
       if (created.donationId) {
         savePendingDonation({
           kind: 'donor',
@@ -91,7 +98,7 @@ export function DonatePage() {
                 {formError && <Alert variant="error">{formError}</Alert>}
                 <div className="form-field">
                   <label htmlFor="category">{t('donation.category')}</label>
-                  <select id="category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)} aria-invalid={Boolean(errors.category)}>
+                  <select id="category" value={selectedCategoryId} onChange={(event) => setCategoryId(event.target.value)} aria-invalid={Boolean(errors.category)}>
                     <option value="">{t('donation.chooseCategory')}</option>
                     {list.map((category) => (
                       <option key={category.id} value={category.id}>{label(category)}</option>

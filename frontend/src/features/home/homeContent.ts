@@ -39,12 +39,6 @@ export interface GoalItem {
   scenes: [SceneName, SceneName]
 }
 
-export interface VoiceItem {
-  quote: string
-  who: string
-  scene: SceneName
-}
-
 export interface UpdateItem {
   date: string
   from: string
@@ -92,7 +86,6 @@ export interface HomeContent {
     items: CampaignItem[]
   }
   goals: { title: string; text: string; items: GoalItem[] }
-  voices: { title: string; text: string; items: VoiceItem[]; next: string; previous: string }
   updates: { title: string; all: string; read: string; items: UpdateItem[] }
   wall: { title: string; text: string; cta: string; items: string[] }
   footer: {
@@ -277,34 +270,6 @@ const ar: HomeContent = {
         text: 'تبقى المهارة في القرية بعد أن نغادرها، فتبدأ الاستجابة القادمة أسرع وأقرب',
         proof: 'درّبنا ١٤٠ فنّياً في المنيا',
         scenes: ['school', 'build'],
-      },
-    ],
-  },
-  voices: {
-    title: 'بكلمات شركائنا',
-    text: 'تقود الجمعيات المحلية استجاباتنا، فسألناها كيف يبدو العمل معنا حقاً',
-    next: 'التالي',
-    previous: 'السابق',
-    items: [
-      {
-        quote: 'وصلت الأموال في اليوم نفسه. كنا في المراكب نحمل الماء والغذاء قبل أن تنتهي معظم الجهات من اجتماعها الأول.',
-        who: 'جمعية أهالي النوبة للتنمية، أسوان',
-        scene: 'nile',
-      },
-      {
-        quote: 'لم يُصلحوا المضخات فقط، بل درّبوا ميكانيكيينا وتركوا اللجنة تدير. وبعد ثلاث سنوات ما زال الماء يجري.',
-        who: 'رابطة مزارعي الدلتا، الشرقية',
-        scene: 'water',
-      },
-      {
-        quote: 'بنى المدرسة الجديدة بنّاؤون من قرانا. يمرّ الأطفال بها فيعرفون أن آباءهم هم من جعلوها آمنة.',
-        who: 'مؤسسة بنّائي الصعيد، المنيا',
-        scene: 'school',
-      },
-      {
-        quote: 'نحن من اخترنا المراكب والمحرّكات. هذا الاحترام هو سبب عودة التعاونية كلها إلى الصيد في تسعة أشهر.',
-        who: 'تعاونية صيادي البحيرة، دمياط',
-        scene: 'harvest',
       },
     ],
   },
@@ -587,34 +552,6 @@ const en: HomeContent = {
         text: 'The skills stay in the village after we leave, so the next response starts faster and closer to home',
         proof: 'Trained 140 technicians in Minya',
         scenes: ['school', 'build'],
-      },
-    ],
-  },
-  voices: {
-    title: 'In our partners’ words',
-    text: 'Local organisations lead our responses, so we asked them what working with us is actually like',
-    next: 'Next',
-    previous: 'Previous',
-    items: [
-      {
-        quote: 'The funds arrived the same day. We were on boats with water and food before most agencies had finished their first meeting.',
-        who: 'Nubia Community Development Association, Aswan',
-        scene: 'nile',
-      },
-      {
-        quote: 'They did not just fix our pumps. They trained our mechanics and left the committee in charge. Three years on, the water still runs.',
-        who: 'Delta Farmers Union, Sharqia',
-        scene: 'water',
-      },
-      {
-        quote: 'The new school was built by builders from our own villages. The children walk past it and know their fathers made it safe.',
-        who: 'Upper Egypt Builders Foundation, Minya',
-        scene: 'school',
-      },
-      {
-        quote: 'We chose the boats and the engines ourselves. That respect is why the whole cooperative was fishing again in nine months.',
-        who: 'Lake Fishers Cooperative, Damietta',
-        scene: 'harvest',
       },
     ],
   },

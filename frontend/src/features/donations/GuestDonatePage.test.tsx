@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLanguage } from '../../app/i18n/languageStore'
+import { AuthProvider } from '../auth/AuthProvider'
 import { LanguageProvider } from '../../i18n/LanguageProvider'
 import * as donationService from '../../services/donationService'
 import { GuestDonatePage } from './GuestDonatePage'
@@ -11,7 +12,9 @@ function renderPage(path = '/donate/guest') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <LanguageProvider>
-        <GuestDonatePage />
+        <AuthProvider>
+          <GuestDonatePage />
+        </AuthProvider>
       </LanguageProvider>
     </MemoryRouter>,
   )

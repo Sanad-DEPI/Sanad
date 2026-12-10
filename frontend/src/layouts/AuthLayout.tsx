@@ -1,18 +1,10 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { LanguageSwitch } from '../components/LanguageSwitch'
-import { useTranslation } from '../i18n/languageContext'
+import { SiteHeader } from '../features/home/SiteHeader'
 
 export function AuthLayout({ title, intro, children, wide = false }: { title: string; intro?: string; children: ReactNode; wide?: boolean }) {
-  const { t } = useTranslation()
   return (
     <div className="auth-page">
-      <header className="auth-page__bar">
-        <Link to="/" aria-label={t('brand.name')}>
-          <img className="auth-page__logo" src="/brand/sanad-logo.png" alt={t('brand.name')} />
-        </Link>
-        <LanguageSwitch />
-      </header>
+      <SiteHeader variant="page" />
       <main className="auth-page__main" id="main">
         <section className={`card auth-card${wide ? ' auth-card--wide' : ''}`}>
           <h1 className="card__title">{title}</h1>

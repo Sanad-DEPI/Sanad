@@ -1326,19 +1326,6 @@ a {
   background: var(--color-bg);
 }
 
-.auth-page__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-4) var(--space-6);
-}
-
-.auth-page__logo {
-  height: var(--space-7);
-  width: auto;
-  display: block;
-}
-
 .auth-page__main {
   flex: 1;
   display: flex;
