@@ -7,18 +7,36 @@ using SANAD.Domain.Exceptions;
 
 namespace SANAD.Application.Features.Donations;
 
-public sealed class PaymentWebhookService(
-    IDonationStore store,
-    IPaymentGateway gateway,
-    TimeProvider time,
-    IBusinessNotificationPublisher? notifications = null) : IPaymentWebhookService
+public sealed class PaymentWebhookService : IPaymentWebhookService
 {
+    private readonly IDonationStore store;
+    private readonly IReadOnlyList<IPaymentGateway> gateways;
+    private readonly TimeProvider time;
+    private readonly IBusinessNotificationPublisher? notifications;
+
+    public PaymentWebhookService(IDonationStore store, IEnumerable<IPaymentGateway> gateways, TimeProvider time, IBusinessNotificationPublisher? notifications = null)
+    {
+        this.store = store;
+        this.gateways = gateways.ToList();
+        this.time = time;
+        this.notifications = notifications;
+    }
+
     public async Task<WebhookOutcome> HandleAsync(
         string payload,
         IReadOnlyDictionary<string, string> parameters,
         CancellationToken cancellationToken = default)
     {
-        var webhookEvent = gateway.VerifyAndParseWebhook(payload, parameters);
+        GatewayWebhookEvent? webhookEvent = null;
+        foreach (var gw in gateways)
+        {
+            webhookEvent = gw.VerifyAndParseWebhook(payload, parameters);
+            if (webhookEvent is not null)
+            {
+                break;
+            }
+        }
+
         if (webhookEvent is null)
         {
             return WebhookOutcome.InvalidSignature;

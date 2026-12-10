@@ -18,13 +18,13 @@ export async function listCategories(): Promise<DonationCategory[]> {
 }
 
 /** Request field names are unverified (no DTO in the upload): categoryId, amount. */
-export async function createDonation(categoryId: string, amount: number): Promise<CheckoutResult> {
-  return normalizeCheckout(await http.post('/donations', { categoryId, amount }))
+export async function createDonation(categoryId: string, amount: number, paymentMethod: string = 'card'): Promise<CheckoutResult> {
+  return normalizeCheckout(await http.post('/donations', { categoryId, amount, paymentMethod }))
 }
 
 /** Request field names are unverified: amount, receiptEmail. Guests never choose a category. */
-export async function createGuestDonation(amount: number, receiptEmail: string): Promise<CheckoutResult> {
-  return normalizeCheckout(await http.post('/donations/guest', { amount, receiptEmail }))
+export async function createGuestDonation(amount: number, receiptEmail: string, paymentMethod: string = 'card'): Promise<CheckoutResult> {
+  return normalizeCheckout(await http.post('/donations/guest', { amount, receiptEmail, paymentMethod }))
 }
 
 export async function listMyDonations(): Promise<Donation[]> {

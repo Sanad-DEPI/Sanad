@@ -26,6 +26,8 @@ export function GuestDonatePage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<CheckoutResult | null>(null)
+  const [canProceed, setCanProceed] = useState(true)
+  const [paymentMethod, setPaymentMethod] = useState('card')
   const cooldown = useCooldown()
 
   async function handleSubmit(event: FormEvent) {
@@ -38,17 +40,19 @@ export function GuestDonatePage() {
     else if (!emailPattern.test(email.trim())) next.email = t('donation.guest.emailInvalid')
     setErrors(next)
     setFormError(null)
+    if (!canProceed) return
     if (parsed === null || Object.keys(next).length) return
 
     setSubmitting(true)
     try {
-      const created = await createGuestDonation(parsed, email.trim())
+      const created = await createGuestDonation(parsed, email.trim(), paymentMethod)
       if (created.donationId && created.receiptToken) {
         savePendingDonation({
           kind: 'guest',
           donationId: created.donationId,
           receiptToken: created.receiptToken,
           gatewayRef: fakeGatewayRefFromUrl(created.paymentUrl),
+          paymentUrl: created.paymentUrl ?? undefined,
           amount: created.amount ?? undefined,
           fee: created.fee ?? undefined,
           currency: created.currency ?? undefined,
@@ -82,11 +86,13 @@ export function GuestDonatePage() {
           {formError && <Alert variant="error">{formError}</Alert>}
           <FormField id="amount" label={t('donation.amount')} value={amount} onChange={setAmount} error={errors.amount} inputMode="decimal" hint={t('donation.amountHint')} required />
           <FormField id="email" type="email" label={t('donation.guest.email')} value={email} onChange={setEmail} error={errors.email} autoComplete="email" required />
-          <PaymentMethods />
+          <PaymentMethods onSelectionChange={(method, available) => { setPaymentMethod(method); setCanProceed(available) }} />
+          {canProceed && (
+            <Button type="submit" fullWidth disabled={submitting}>
+              {submitting ? t('donation.submitting') : t('donation.submit')}
+            </Button>
+          )}
           <p className="muted">{t('donation.guest.generalOnly')}</p>
-          <Button type="submit" fullWidth disabled={submitting || cooldown.active}>
-            {submitting ? t('donation.submitting') : t('donation.submit')}
-          </Button>
           <p className="auth-card__links">
             {t('donation.guest.haveAccount')} <Link to="/login">{t('auth.login.title')}</Link>
           </p>

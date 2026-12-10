@@ -19,7 +19,7 @@ public class DonationServiceTests
     }
 
     private DonationService CreateService(DonationSettings? settings = null) =>
-        new(store, gateway, settings ?? new DonationSettings(), time);
+        new(store, new[] { gateway }, settings ?? new DonationSettings(), time);
 
     private CreateDonationRequest Request(decimal amount) => new() { CategoryId = category.Id, Amount = amount };
 

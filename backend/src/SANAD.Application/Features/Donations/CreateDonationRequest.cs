@@ -10,4 +10,6 @@ public sealed class CreateDonationRequest
     [Required]
     [Range(typeof(decimal), "0.01", "999999999.99")]
     public decimal? Amount { get; init; }
+
+    public string? PaymentMethod { get; init; }
 }

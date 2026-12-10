@@ -87,7 +87,9 @@ export function PaymentReturnPage() {
       : `/donor/donations/${target.donationId}/receipt`
   const retryPath = isAuthenticated ? '/donate' : '/donate/guest'
   // A failed donation can still succeed from the same gateway reference, so retry opens it again.
-  const retryPaymentPath = target?.gatewayRef ? `/payments/fake/${target.gatewayRef}` : retryPath
+  // Paymob (and other external gateways) are reopened via the stored payment URL.
+  const retryPaymentUrl = target?.paymentUrl ?? (target?.gatewayRef ? `/payments/fake/${target.gatewayRef}` : null)
+  const retryPaymentPath = retryPaymentUrl ?? retryPath
 
   if (phase === 'checking') return <Shell><LoadingIndicator label={t('donation.paymentReturn.checking')} /></Shell>
 
@@ -120,7 +122,11 @@ export function PaymentReturnPage() {
       {phase === 'failed' && (
         <State variant="error" title={t('donation.paymentReturn.failedTitle')} text={t('donation.paymentReturn.failedText')} detail={message}>
           <div className="payment-return__actions">
-            <Link className="button button--primary" to={retryPaymentPath}>{t('donation.paymentReturn.retryPayment')}</Link>
+            {target?.paymentUrl ? (
+              <a className="button button--primary" href={target.paymentUrl} rel="noopener noreferrer">{t('donation.paymentReturn.retryPayment')}</a>
+            ) : (
+              <Link className="button button--primary" to={retryPaymentPath}>{t('donation.paymentReturn.retryPayment')}</Link>
+            )}
             <Link className="button button--secondary" to="/">{t('donation.paymentReturn.home')}</Link>
           </div>
         </State>

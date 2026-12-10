@@ -16,6 +16,8 @@ public sealed class CreateGuestDonationRequest
     [EmailAddress]
     [StringLength(320)]
     public string? ReceiptEmail { get; init; }
+
+    public string? PaymentMethod { get; init; }
 }
 
 /// <summary>

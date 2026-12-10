@@ -7,6 +7,7 @@ export interface PendingDonation {
   donationId: string
   receiptToken?: string
   gatewayRef?: string
+  paymentUrl?: string
   amount?: number
   fee?: number
   currency?: string
@@ -31,6 +32,7 @@ export function readPendingDonation(): PendingDonation | null {
       donationId: parsed.donationId,
       receiptToken: parsed.receiptToken,
       gatewayRef: typeof parsed.gatewayRef === 'string' ? parsed.gatewayRef : undefined,
+      paymentUrl: typeof parsed.paymentUrl === 'string' ? parsed.paymentUrl : undefined,
       amount: typeof parsed.amount === 'number' ? parsed.amount : undefined,
       fee: typeof parsed.fee === 'number' ? parsed.fee : undefined,
       currency: typeof parsed.currency === 'string' ? parsed.currency : undefined,

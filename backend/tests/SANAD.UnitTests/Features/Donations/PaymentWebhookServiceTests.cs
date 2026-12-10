@@ -25,7 +25,7 @@ public class PaymentWebhookServiceTests
         store.Transactions.Add(transaction);
     }
 
-    private PaymentWebhookService CreateService() => new(store, gateway, time);
+    private PaymentWebhookService CreateService() =>         new(store, new[] { gateway }, time);
 
     [Fact]
     public async Task Handle_SuccessEvent_MarksDonationSucceeded()

@@ -27,7 +27,7 @@ public class PaymentSimulationServiceTests
     }
 
     private PaymentSimulationService CreateService() =>
-        new(store, new PaymentWebhookService(store, gateway, time), gateway);
+        new(store, new PaymentWebhookService(store, new[] { gateway }, time), new[] { gateway });
 
     [Fact]
     public async Task Simulate_OwnPaymentSuccess_MarksDonationSucceeded()

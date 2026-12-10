@@ -25,30 +25,29 @@ public static class DonationsServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(settings);
 
-        var gateway = configuration["Payments:Gateway"] ?? "Fake";
-        if (string.Equals(gateway, "Fake", StringComparison.OrdinalIgnoreCase))
-        {
-            var fakeOptions = configuration.GetSection(FakeGatewayOptions.SectionName).Get<FakeGatewayOptions>()
-                              ?? new FakeGatewayOptions();
-            var fakeDisabled = environment.IsProduction();
+        // Sanadawy (fake) gateway is always registered; it is disabled in production.
+        var fakeOptions = configuration.GetSection(FakeGatewayOptions.SectionName).Get<FakeGatewayOptions>()
+                          ?? new FakeGatewayOptions();
+        var fakeDisabled = environment.IsProduction();
 
-            services.AddSingleton<IPaymentGateway>(provider => new FakePaymentGateway(
-                fakeOptions,
-                fakeDisabled,
-                provider.GetRequiredService<ILogger<FakePaymentGateway>>()));
-        }
-        else if (string.Equals(gateway, "Paymob", StringComparison.OrdinalIgnoreCase))
+        services.AddSingleton<IPaymentGateway>(provider => new FakePaymentGateway(
+            fakeOptions,
+            fakeDisabled,
+            provider.GetRequiredService<ILogger<FakePaymentGateway>>()));
+
+        // Paymob is registered only when its configuration is complete; otherwise the
+        // "paymob" payment method is unavailable (returns 503) instead of crashing startup.
+        var paymobOptions = configuration.GetSection(PaymobOptions.SectionName).Get<PaymobOptions>()
+                            ?? new PaymobOptions();
+        try
         {
-            var paymobOptions = configuration.GetSection(PaymobOptions.SectionName).Get<PaymobOptions>()
-                                ?? new PaymobOptions();
             ValidatePaymob(paymobOptions);
-
             services.AddSingleton(paymobOptions);
             services.AddHttpClient<IPaymentGateway, PaymobGateway>(client => client.Timeout = TimeSpan.FromSeconds(20));
         }
-        else
+        catch (InvalidOperationException)
         {
-            throw new NotSupportedException($"Payment gateway '{gateway}' is not supported.");
+            // Paymob not configured; leave it unregistered.
         }
 
         services.AddSingleton<IDonationReceiptPdfRenderer, DonationReceiptPdfRenderer>();

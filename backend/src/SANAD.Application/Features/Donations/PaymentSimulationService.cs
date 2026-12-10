@@ -4,24 +4,25 @@ using SANAD.Domain.Models;
 
 namespace SANAD.Application.Features.Donations;
 
-public sealed class PaymentSimulationService(
-    IDonationStore store,
-    IPaymentWebhookService webhookService,
-    IPaymentGateway gateway) : IPaymentSimulationService
+public sealed class PaymentSimulationService : IPaymentSimulationService
 {
+    private readonly IDonationStore store;
+    private readonly IPaymentWebhookService webhookService;
+    private readonly IReadOnlyList<IPaymentGateway> gateways;
+
+    public PaymentSimulationService(IDonationStore store, IPaymentWebhookService webhookService, IEnumerable<IPaymentGateway> gateways)
+    {
+        this.store = store;
+        this.webhookService = webhookService;
+        this.gateways = gateways.ToList();
+    }
+
     public async Task<ServiceResult<WebhookOutcome>> SimulateAsync(
         string userId,
         string gatewayRef,
         bool succeeded,
         CancellationToken cancellationToken = default)
     {
-        if (!gateway.SupportsSimulation)
-        {
-            return ServiceResult<WebhookOutcome>.Failure(
-                ServiceStatus.Conflict,
-                "Payment simulation is not available for the configured gateway.");
-        }
-
         var donor = await store.GetDonorByUserIdAsync(userId, cancellationToken);
         var transaction = await store.GetTransactionByGatewayRefAsync(gatewayRef, cancellationToken);
         if (donor is null || transaction is null)
@@ -35,6 +36,14 @@ public sealed class PaymentSimulationService(
             return NotFound();
         }
 
+        var gateway = gateways.FirstOrDefault(g => g.Name.Equals(transaction.Gateway, StringComparison.OrdinalIgnoreCase));
+        if (gateway is null || !gateway.SupportsSimulation)
+        {
+            return ServiceResult<WebhookOutcome>.Failure(
+                ServiceStatus.Conflict,
+                "Payment simulation is not available for the configured gateway.");
+        }
+
         return await ProcessPaymentAsync(transaction, succeeded, cancellationToken);
     }
 
@@ -44,13 +53,6 @@ public sealed class PaymentSimulationService(
         bool succeeded,
         CancellationToken cancellationToken = default)
     {
-        if (!gateway.SupportsSimulation)
-        {
-            return ServiceResult<WebhookOutcome>.Failure(
-                ServiceStatus.Conflict,
-                "Payment simulation is not available for the configured gateway.");
-        }
-
         var transaction = await store.GetTransactionByGatewayRefAsync(gatewayRef, cancellationToken);
         var donation = transaction is null
             ? null
@@ -61,6 +63,14 @@ public sealed class PaymentSimulationService(
             || !TokensMatch(donation.GuestReceiptToken, receiptToken))
         {
             return NotFound();
+        }
+
+        var gateway = gateways.FirstOrDefault(g => g.Name.Equals(transaction!.Gateway, StringComparison.OrdinalIgnoreCase));
+        if (gateway is null || !gateway.SupportsSimulation)
+        {
+            return ServiceResult<WebhookOutcome>.Failure(
+                ServiceStatus.Conflict,
+                "Payment simulation is not available for the configured gateway.");
         }
 
         return await ProcessPaymentAsync(transaction!, succeeded, cancellationToken);

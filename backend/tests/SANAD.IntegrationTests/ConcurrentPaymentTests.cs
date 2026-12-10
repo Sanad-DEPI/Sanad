@@ -99,7 +99,7 @@ public sealed class ConcurrentPaymentTests(SqlServerTestDatabase database)
             new FakeGatewayOptions { WebhookSecret = "unused-in-this-test" },
             false,
             NullLogger<FakePaymentGateway>.Instance);
-        var service = new PaymentWebhookService(new DonationStore(db), gateway, TimeProvider.System);
+        var service = new PaymentWebhookService(new DonationStore(db), new[] { gateway }, TimeProvider.System);
 
         try
         {

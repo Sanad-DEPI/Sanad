@@ -26,6 +26,8 @@ export function DonatePage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<CheckoutResult | null>(null)
+  const [canProceed, setCanProceed] = useState(true)
+  const [paymentMethod, setPaymentMethod] = useState('card')
   const cooldown = useCooldown()
 
   const label = (category: DonationCategory) =>
@@ -40,16 +42,18 @@ export function DonatePage() {
     if (!categoryId) next.category = t('donation.categoryRequired')
     setErrors(next)
     setFormError(null)
+    if (!canProceed) return
     if (parsed === null || Object.keys(next).length) return
 
     setSubmitting(true)
     try {
-      const created = await createDonation(categoryId, parsed)
+      const created = await createDonation(categoryId, parsed, paymentMethod)
       if (created.donationId) {
         savePendingDonation({
           kind: 'donor',
           donationId: created.donationId,
           gatewayRef: fakeGatewayRefFromUrl(created.paymentUrl),
+          paymentUrl: created.paymentUrl ?? undefined,
           amount: created.amount ?? undefined,
           fee: created.fee ?? undefined,
           currency: created.currency ?? undefined,
@@ -96,10 +100,13 @@ export function DonatePage() {
                   {errors.category && <span className="field-error">{errors.category}</span>}
                 </div>
                 <FormField id="amount" label={t('donation.amount')} value={amount} onChange={setAmount} error={errors.amount} inputMode="decimal" hint={t('donation.amountHint')} required />
-                <PaymentMethods />
-                <Button type="submit" fullWidth disabled={submitting || cooldown.active}>
-                  {submitting ? t('donation.submitting') : t('donation.submit')}
-                </Button>
+                <PaymentMethods onSelectionChange={(method, available) => { setPaymentMethod(method); setCanProceed(available) }} />
+                {canProceed && (
+                  <Button type="submit" fullWidth disabled={submitting || cooldown.active}>
+                    {submitting ? t('donation.submitting') : t('donation.submit')}
+                  </Button>
+                )}
+
               </form>
             )}
           </DataState>
