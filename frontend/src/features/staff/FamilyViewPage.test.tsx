@@ -29,6 +29,24 @@ describe('staff family pages', () => {
     expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/reviewer/families/f1-aaaa-bbbb')
   })
 
+  it('translates family summary headings and known governorate values in Arabic', async () => {
+    setLanguage('ar')
+    vi.spyOn(service, 'listFamilySummaries').mockResolvedValue([
+      { id: 'f1-aaaa-bbbb', governorate: 'Giza', createdAt: '2026-12-09T00:00:00Z', memberCount: 1, isActive: true },
+    ])
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <FamilyListPage />
+        </LanguageProvider>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('columnheader', { name: 'المحافظة' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'تاريخ الإنشاء' })).toBeInTheDocument()
+    expect(screen.getByText('الجيزة')).toBeInTheDocument()
+  })
+
   it('does not invent identity fields on the details page', async () => {
     vi.spyOn(service, 'getFamilyRaw').mockResolvedValue({ id: 'f1', memberCount: 3, members: [{ relationship: 'Son' }] })
     render(

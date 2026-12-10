@@ -221,15 +221,14 @@ public sealed class CaseService(
         }
 
         var missingDocuments = await documentReadiness.GetMissingRequirementsAsync(
-            caseId,
+            caseEntity.Id,
             caseEntity.FamilyId,
             caseEntity.Survey,
             requireVerified: false,
             cancellationToken);
         if (missingDocuments.Count > 0)
         {
-            return ApiResponse<CaseDto>.Fail(
-                $"Required documents must be uploaded before submission: {string.Join(", ", missingDocuments)}.");
+            return ApiResponse<CaseDto>.Fail("Required documents must be uploaded before case submission.");
         }
 
         if (await caseRepository.HasOpenCaseForFamilyAsync(caseEntity.FamilyId, cancellationToken, caseEntity.Id))
@@ -807,6 +806,9 @@ public sealed class CaseService(
             Status = caseEntity.Status,
             SubmittedAt = caseEntity.SubmittedAt,
             VerifiedAt = caseEntity.VerifiedAt,
+            FieldAssessmentApproved = view == CaseView.DocumentReviewer
+                ? HasApproval(caseEntity, CaseApprovalStep.FieldAssessment, CaseApprovalDecision.Approved)
+                : null,
             PausedDays = caseEntity.PausedDays,
             Survey = view is CaseView.FieldOfficer or CaseView.Owner or CaseView.Manager && caseEntity.Survey is not null
                 ? new CaseSurveyDto

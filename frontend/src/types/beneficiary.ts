@@ -1,9 +1,6 @@
 import { asRecord, str, type Dto } from '../lib/dto'
 import { emptySurvey, surveyFieldNames, type SurveyValues } from '../lib/survey'
 
-// Response DTOs were not in the upload, so every field name below is a tolerant guess.
-// If the backend names differ, fix them in these normalizers only.
-
 export interface FamilyMember {
   id: string
   fullName: string | null
@@ -14,9 +11,9 @@ export interface FamilyMember {
 export interface Family {
   id: string
   headFullName: string | null
-  nationalId: string | null
   phoneNumber: string | null
   address: string | null
+  governorate: string | null
   isActive: boolean
   members: FamilyMember[]
 }
@@ -40,6 +37,7 @@ export interface CaseItem {
   createdAtUtc: string | null
   submittedAtUtc: string | null
   statusNote: string | null
+  fieldAssessmentApproved?: boolean | null
 }
 
 export interface CaseDetail extends CaseItem {
@@ -79,9 +77,9 @@ export function normalizeFamily(raw: unknown): Family {
   return {
     id: String(r.id ?? r.familyId ?? ''),
     headFullName: pick(['headFullName', 'headName', 'headOfFamilyName', 'fullName', 'name']),
-    nationalId: pick(['nationalId']),
     phoneNumber: pick(['phoneNumber', 'phone']),
     address: pick(['address']),
+    governorate: pick(['governorate']),
     isActive: typeof active === 'boolean' ? active : typeof deactivated === 'boolean' ? !deactivated : true,
     members: list(r.members ?? r.familyMembers).map(normalizeMember),
   }
@@ -106,6 +104,7 @@ export function normalizeCase(raw: unknown): CaseItem {
     createdAtUtc: str(r, ['createdAtUtc', 'createdAt']),
     submittedAtUtc: str(r, ['submittedAtUtc', 'submittedAt']),
     statusNote: str(r, ['statusReason', 'statusNote', 'rejectionReason', 'comment']),
+    fieldAssessmentApproved: typeof r.fieldAssessmentApproved === 'boolean' ? r.fieldAssessmentApproved : null,
   }
 }
 

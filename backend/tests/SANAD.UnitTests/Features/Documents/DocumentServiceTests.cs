@@ -107,6 +107,37 @@ public class DocumentServiceTests
     }
 
     [Fact]
+    public async Task Delete_DraftBeneficiary_SoftDeletesAndRecordsActor()
+    {
+        var id = await SeedDocumentAsync();
+
+        var result = await _service.DeleteAsync(id, "u1", Beneficiary);
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.Data);
+        var deleted = Assert.Single(_documents.Items);
+        Assert.True(deleted.IsDeleted);
+        Assert.Equal("u1", deleted.DeletedById);
+        Assert.NotNull(deleted.DeletedAt);
+        Assert.Null(await _documents.GetByIdAsync(id));
+    }
+
+    [Fact]
+    public async Task Delete_NonBeneficiaryOrNonDraftCase_IsRejected()
+    {
+        var id = await SeedDocumentAsync();
+
+        var reviewerResult = await _service.DeleteAsync(id, "rev1", Reviewer);
+        Assert.False(reviewerResult.Succeeded);
+        Assert.False(_documents.Items.Single().IsDeleted);
+
+        _cases.Status = "PendingReview";
+        var beneficiaryResult = await _service.DeleteAsync(id, "u1", Beneficiary);
+        Assert.False(beneficiaryResult.Succeeded);
+        Assert.False(_documents.Items.Single().IsDeleted);
+    }
+
+    [Fact]
     public async Task Upload_NoAccessToCase_IsRejected()
     {
         _cases.Allowed = false;

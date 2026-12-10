@@ -50,22 +50,22 @@ export function FieldCasePage() {
                 </dl>
               </section>
 
-              <section aria-labelledby="field-survey" className="page">
-                <h2 id="field-survey" className="card__title">{t('cases.detail.survey')}</h2>
+              <section aria-labelledby="field-survey" className="field-case__survey">
+                <div className="field-case__survey-heading">
+                  <h2 id="field-survey" className="card__title">{t('cases.detail.survey')}</h2>
+                  {editable && <p className="muted">{t('staff.field.surveyEditable')}</p>}
+                </div>
                 {editable ? (
-                  <>
-                    <p className="muted">{t('staff.field.surveyEditable')}</p>
-                    <SurveyForm
-                      initial={item.survey}
-                      submitLabel={t('staff.field.saveSurvey')}
-                      busyLabel={t('cases.detail.savingSurvey')}
-                      onSubmit={async (values) => {
-                        await updateSurveyAsOfficer(item.id, values)
-                        setNotice(t('cases.detail.surveySaved'))
-                        state.reload()
-                      }}
-                    />
-                  </>
+                  <SurveyForm
+                    initial={item.survey}
+                    submitLabel={t('staff.field.saveSurvey')}
+                    busyLabel={t('cases.detail.savingSurvey')}
+                    onSubmit={async (values) => {
+                      await updateSurveyAsOfficer(item.id, values)
+                      setNotice(t('cases.detail.surveySaved'))
+                      state.reload()
+                    }}
+                  />
                 ) : (
                   <div className="card card--stack">
                     <p className="muted">{t('staff.field.surveyLocked')}</p>

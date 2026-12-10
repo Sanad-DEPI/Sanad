@@ -4,7 +4,7 @@ import { Button } from '../../components/Button'
 import { ConfirmPanel } from '../../components/ConfirmPanel'
 import { StatusBadge } from '../../components/StatusBadge'
 import { useTranslation } from '../../i18n/languageContext'
-import { approvalDecisions, canRecordStep, recordedDecision, type ApprovalDecision, type ApprovalStep } from '../../lib/approval'
+import { approvalDecisions, approvalSteps, canRecordStep, recordedDecision, type ApprovalDecision, type ApprovalStep } from '../../lib/approval'
 import { labelOr } from '../../lib/labels'
 import { recordApproval } from '../../services/staffService'
 import { toApiError } from '../../services/errors'
@@ -17,6 +17,8 @@ interface Props {
   step: ApprovalStep
   /** Shown above the buttons, for example a note about unverified documents. */
   hint?: string
+  canApprove?: boolean
+  approveDisabledReason?: string
   onRecorded: () => void
 }
 
@@ -25,7 +27,16 @@ interface Props {
  * confirmation; rejecting needs a comment. The buttons lock while the request runs, and disappear
  * once the step has a decision, so the same decision cannot be sent twice from this page.
  */
-export function StepDecision({ caseId, status, approvals, step, hint, onRecorded }: Props) {
+export function StepDecision({
+  caseId,
+  status,
+  approvals,
+  step,
+  hint,
+  canApprove = true,
+  approveDisabledReason,
+  onRecorded,
+}: Props) {
   const { t } = useTranslation()
   const [pending, setPending] = useState<ApprovalDecision | null>(null)
   const [busy, setBusy] = useState(false)
@@ -35,7 +46,7 @@ export function StepDecision({ caseId, status, approvals, step, hint, onRecorded
   const existing = recordedDecision(approvals, step)
 
   async function confirm(decision: ApprovalDecision, comment: string) {
-    if (busy) return
+    if (busy || (decision === approvalDecisions.approve && !canApprove)) return
     setBusy(true)
     setError(null)
     try {
@@ -43,7 +54,15 @@ export function StepDecision({ caseId, status, approvals, step, hint, onRecorded
       setPending(null)
       onRecorded()
     } catch (reason) {
-      setError(toApiError(reason).message || t('common.loadFailed'))
+      const message = toApiError(reason).message
+      const missingRequiredDocuments =
+        step === approvalSteps.documentVerification &&
+        message.startsWith('Required documents must be verified before document approval:')
+      setError(
+        missingRequiredDocuments
+          ? t('staff.review.documentsMustBeVerified')
+          : message || t('common.loadFailed'),
+      )
     } finally {
       setBusy(false)
     }
@@ -62,6 +81,7 @@ export function StepDecision({ caseId, status, approvals, step, hint, onRecorded
         <>
           <p className="muted">{t('staff.step.intro')}</p>
           {hint && <Alert variant="info">{hint}</Alert>}
+          {!canApprove && approveDisabledReason && <Alert variant="info">{approveDisabledReason}</Alert>}
           {error && <Alert variant="error">{error}</Alert>}
           {pending === approvalDecisions.approve && (
             <ConfirmPanel
@@ -88,7 +108,7 @@ export function StepDecision({ caseId, status, approvals, step, hint, onRecorded
           )}
           {pending === null && (
             <div className="filter-row">
-              <Button onClick={() => setPending(approvalDecisions.approve)}>{t('staff.step.approve')}</Button>
+              <Button disabled={!canApprove} onClick={() => setPending(approvalDecisions.approve)}>{t('staff.step.approve')}</Button>
               <Button variant="secondary" onClick={() => setPending(approvalDecisions.reject)}>{t('staff.step.reject')}</Button>
             </div>
           )}

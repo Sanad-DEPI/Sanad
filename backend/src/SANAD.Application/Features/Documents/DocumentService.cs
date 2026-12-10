@@ -12,6 +12,9 @@ public interface IDocumentService
         string type, string fileName, Stream content, Guid? familyMemberId = null, Guid? replacesDocumentId = null,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResponse<bool>> DeleteAsync(Guid documentId, string userId, IReadOnlyCollection<string> roles,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResponse<IReadOnlyList<DocumentDto>>> ListAsync(Guid caseId, string userId, IReadOnlyCollection<string> roles,
         CancellationToken cancellationToken = default);
 
@@ -175,6 +178,39 @@ public sealed class DocumentService(
 
         await documents.AddAsync(document, cancellationToken);
         return ApiResponse<DocumentDto>.Ok(ToDto(document));
+    }
+
+    public async Task<ApiResponse<bool>> DeleteAsync(
+        Guid documentId, string userId, IReadOnlyCollection<string> roles, CancellationToken cancellationToken = default)
+    {
+        if (!roles.Contains(AppRoles.Beneficiary))
+        {
+            return ApiResponse<bool>.Fail("Only the beneficiary can delete documents.");
+        }
+
+        var document = await documents.GetByIdAsync(documentId, cancellationToken);
+        if (document is null)
+        {
+            return ApiResponse<bool>.Fail("Document not found.");
+        }
+
+        var access = await cases.GetCaseByIdAsync(document.CaseId, userId, roles, cancellationToken);
+        if (!access.Succeeded || access.Data is null)
+        {
+            return ApiResponse<bool>.Fail(access.Message ?? "Not authorized.");
+        }
+
+        if (access.Data.Status != CaseStatus.Draft)
+        {
+            return ApiResponse<bool>.Fail("Documents can be deleted only while the case is in Draft.");
+        }
+
+        document.IsDeleted = true;
+        document.DeletedAt = timeProvider.GetUtcNow().UtcDateTime;
+        document.DeletedById = userId;
+
+        await documents.UpdateAsync(document, cancellationToken);
+        return ApiResponse<bool>.Ok(true);
     }
 
     public async Task<ApiResponse<IReadOnlyList<DocumentDto>>> ListAsync(

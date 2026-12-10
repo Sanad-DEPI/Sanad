@@ -63,6 +63,15 @@ export function SurveyForm({ initial, submitLabel, busyLabel, onSubmit }: Props)
               value={values[field.name]}
               onChange={(v) => set(field.name, v)}
               error={errorFor(field.name)}
+              hint={
+                field.name === 'housingType' && values.housingType === 'Rented'
+                  ? t('survey.rentedHousingProofHint')
+                  : field.name === 'providerStatus' && values.providerStatus === 'Employed'
+                    ? t('survey.incomeProofRequiredHint')
+                    : field.name === 'providerStatus' && values.providerStatus === 'Irregular'
+                      ? t('survey.incomeProofOptionalHint')
+                      : undefined
+              }
               placeholder={t('survey.choose')}
               options={(field.options ?? []).map((value) => ({ value, label: t(surveyOptionKey(field.name, value)) }))}
               required
@@ -75,6 +84,7 @@ export function SurveyForm({ initial, submitLabel, busyLabel, onSubmit }: Props)
               value={values[field.name]}
               onChange={(v) => set(field.name, v)}
               error={errorFor(field.name)}
+              hint={field.name === 'monthlyMedicalSpend' ? t('survey.medicalProofHint') : undefined}
               inputMode={field.kind === 'money' ? 'decimal' : 'numeric'}
               required
             />

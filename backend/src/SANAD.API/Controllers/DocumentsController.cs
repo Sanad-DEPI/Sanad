@@ -11,7 +11,7 @@ namespace SANAD.API.Controllers;
 
 /// <summary>
 /// Case documents. Case access is enforced by Module 1 through ICaseService;
-/// upload is Beneficiary-only and review is DocumentReviewer-only.
+/// upload/deletion are Beneficiary-only and review is DocumentReviewer-only.
 /// Every document read that returns file content is audited even though no data changes.
 /// </summary>
 [ApiController]
@@ -70,6 +70,25 @@ public sealed class DocumentsController(
         return result.Succeeded
             ? StatusCode(StatusCodes.Status201Created, result)
             : ToError(result);
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = AppRoles.Beneficiary)]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        if (userId is null) return Unauthorized();
+
+        var result = await service.DeleteAsync(id, userId, GetRoles(), cancellationToken);
+        if (result.Succeeded)
+        {
+            await AuditAsync(userId, AuditActions.DocumentDeleted, id, null, cancellationToken);
+        }
+
+        return result.Succeeded ? Ok(result) : ToError(result);
     }
 
     [HttpGet("cases/{caseId:guid}")]

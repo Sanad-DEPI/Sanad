@@ -31,7 +31,7 @@ export function FamilyListPage({ basePath = '/reviewer/families' }: { basePath?:
           const columns = Array.from(new Set(rows.flatMap((row) => row.fields.map((field) => field.key))))
           return (
             <>
-              <div className="table-wrap">
+              <div className="table-wrap staff-family-list__table">
                 <table className="table">
                   <thead>
                     <tr>
@@ -48,7 +48,7 @@ export function FamilyListPage({ basePath = '/reviewer/families' }: { basePath?:
                         <td className="monospace">{shortId(row.id)}</td>
                         {columns.map((key) => {
                           const found = row.fields.find((field) => field.key === key)
-                          return <td key={key}>{found ? value(found.value) : '—'}</td>
+                          return <td key={key}>{found ? value(found.value, key) : '—'}</td>
                         })}
                         <td>{row.id && <Link to={`${basePath}/${row.id}`}>{t('staff.queue.open')}</Link>}</td>
                       </tr>

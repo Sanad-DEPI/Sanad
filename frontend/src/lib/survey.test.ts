@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptySurvey, surveyToBody, validateSurvey, type SurveyValues } from './survey'
+import { emptySurvey, surveyRequestBody, surveyToBody, validateSurvey, type SurveyValues } from './survey'
 
 const valid = (): SurveyValues => ({
   monthlyIncome: '2500',
@@ -58,6 +58,30 @@ describe('surveyToBody', () => {
     expect(body.monthlyRent).toBe(800.5)
     expect(body.familySize).toBe(5)
     expect(body.housingType).toBe('Rented')
-    expect(Object.keys(body)).toHaveLength(12)
+    expect(body).toMatchObject({
+      needsIncomeProof: false,
+      needsMedicalProof: true,
+      needsHousingProof: true,
+    })
+    expect(Object.keys(body)).toHaveLength(15)
+  })
+
+  it('derives proof requirements from the approved survey answers', () => {
+    const body = surveyToBody({
+      ...valid(),
+      providerStatus: 'Employed',
+      monthlyMedicalSpend: '0',
+      housingType: 'Owned',
+    })
+    expect(body).toMatchObject({
+      needsIncomeProof: true,
+      needsMedicalProof: false,
+      needsHousingProof: false,
+    })
+  })
+
+  it('wraps the survey using the API request contract', () => {
+    const survey = surveyToBody(valid())
+    expect(surveyRequestBody(valid())).toEqual({ survey })
   })
 })

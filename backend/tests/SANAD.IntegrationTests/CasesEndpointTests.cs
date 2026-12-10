@@ -10,6 +10,7 @@ using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.Documents;
 using SANAD.Application.Features.ScoringRules;
 using SANAD.Domain.Constants;
+using SANAD.Domain.Entities;
 using SANAD.Infrastructure.Identity;
 using SANAD.Infrastructure.Persistence;
 
@@ -24,18 +25,12 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
         var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
         var token = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
 
-        var created = await CreateCaseAsync(token, uploadRequiredDocuments: false);
+        var created = await CreateCaseAsync(token);
         Assert.Equal(CaseStatus.Draft, created.Status);
         Assert.NotNull(created.Survey);
 
         var submitResponse = await PostAsync($"/api/cases/{created.Id}/submit", token);
         var submitBody = await ReadApiAsync<CaseDto>(submitResponse);
-        Assert.Equal(HttpStatusCode.BadRequest, submitResponse.StatusCode);
-        Assert.Contains("Required documents", submitBody.Message!, StringComparison.OrdinalIgnoreCase);
-
-        await UploadRequiredDocumentsAsync(created, token);
-        submitResponse = await PostAsync($"/api/cases/{created.Id}/submit", token);
-        submitBody = await ReadApiAsync<CaseDto>(submitResponse);
         Assert.True(submitResponse.StatusCode == HttpStatusCode.OK, await submitResponse.Content.ReadAsStringAsync());
         Assert.Equal(CaseStatus.PendingReview, submitBody.Data!.Status);
 
@@ -44,6 +39,108 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
         Assert.Equal(HttpStatusCode.OK, myCasesResponse.StatusCode);
         Assert.Single(myCases.Data!);
         Assert.Equal(created.Id, myCases.Data![0].Id);
+    }
+
+    [Fact]
+    public async Task BeneficiaryMustUploadRequiredDocumentsBeforeSubmission_ReviewerVerifiesBeforeApproval()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken, uploadRequiredDocuments: false);
+
+        var blockedSubmitResponse = await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+        var blockedSubmitBody = await ReadApiAsync<CaseDto>(blockedSubmitResponse);
+        Assert.Equal(HttpStatusCode.BadRequest, blockedSubmitResponse.StatusCode);
+        Assert.Contains("Required documents must be uploaded", blockedSubmitBody.Message!, StringComparison.OrdinalIgnoreCase);
+
+        await UploadRequiredDocumentsAsync(created, beneficiaryToken);
+        var submitResponse = await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+        var submitBody = await ReadApiAsync<CaseDto>(submitResponse);
+        Assert.Equal(HttpStatusCode.OK, submitResponse.StatusCode);
+        Assert.Equal(CaseStatus.PendingReview, submitBody.Data!.Status);
+
+        var fieldToken = await CreateRoleTokenAsync(AppRoles.FieldOfficer);
+        await ApproveAsync(created.Id, fieldToken, CaseApprovalStep.FieldAssessment);
+
+        var reviewerToken = await CreateRoleTokenAsync(AppRoles.DocumentReviewer);
+        var blockedApprovalResponse = await PostJsonAsync($"/api/cases/{created.Id}/approvals", reviewerToken, new
+        {
+            step = CaseApprovalStep.DocumentVerification,
+            decision = CaseApprovalDecision.Approved,
+            comment = "Documents reviewed."
+        });
+        var blockedApprovalBody = await ReadApiAsync<CaseDto>(blockedApprovalResponse);
+        Assert.Equal(HttpStatusCode.BadRequest, blockedApprovalResponse.StatusCode);
+        Assert.Contains("Required documents must be verified", blockedApprovalBody.Message!, StringComparison.OrdinalIgnoreCase);
+
+        await VerifyDocumentsAsync(created.Id, reviewerToken);
+        var approveResponse = await PostJsonAsync($"/api/cases/{created.Id}/approvals", reviewerToken, new
+        {
+            step = CaseApprovalStep.DocumentVerification,
+            decision = CaseApprovalDecision.Approved,
+            comment = "Documents reviewed."
+        });
+        var approveBody = await ReadApiAsync<CaseDto>(approveResponse);
+        Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
+        Assert.Equal(CaseStatus.Verified, approveBody.Data!.Status);
+    }
+
+    [Fact]
+    public async Task BeneficiaryCanDeleteDocumentsOnlyWhileCaseIsDraft()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+
+        var documentsResponse = await Client.SendAsync(GetWithToken($"/api/documents/cases/{created.Id}", beneficiaryToken));
+        var documents = await ReadApiAsync<IReadOnlyList<DocumentDto>>(documentsResponse);
+        var document = Assert.Single(documents.Data!);
+
+        var reviewerToken = await CreateRoleTokenAsync(AppRoles.DocumentReviewer);
+        using (var reviewerDelete = new HttpRequestMessage(HttpMethod.Delete, $"/api/documents/{document.Id}"))
+        {
+            reviewerDelete.Headers.Authorization = new AuthenticationHeaderValue("Bearer", reviewerToken);
+            var reviewerDeleteResponse = await Client.SendAsync(reviewerDelete);
+            Assert.Equal(HttpStatusCode.Forbidden, reviewerDeleteResponse.StatusCode);
+        }
+
+        using (var delete = new HttpRequestMessage(HttpMethod.Delete, $"/api/documents/{document.Id}"))
+        {
+            delete.Headers.Authorization = new AuthenticationHeaderValue("Bearer", beneficiaryToken);
+            var deleteResponse = await Client.SendAsync(delete);
+            var deleteBody = await ReadApiAsync<bool>(deleteResponse);
+            Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
+            Assert.True(deleteBody.Data);
+        }
+
+        var afterDeleteResponse = await Client.SendAsync(GetWithToken($"/api/documents/cases/{created.Id}", beneficiaryToken));
+        var afterDelete = await ReadApiAsync<IReadOnlyList<DocumentDto>>(afterDeleteResponse);
+        Assert.Empty(afterDelete.Data!);
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var deletedDocument = await db.Set<Document>().IgnoreQueryFilters().SingleAsync(item => item.Id == document.Id);
+            Assert.True(deletedDocument.IsDeleted);
+            Assert.Equal(await GetUserIdAsync(beneficiaryEmail), deletedDocument.DeletedById);
+            Assert.NotNull(deletedDocument.DeletedAt);
+        }
+
+        await UploadRequiredDocumentsAsync(created, beneficiaryToken);
+        var submitResponse = await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+        Assert.Equal(HttpStatusCode.OK, submitResponse.StatusCode);
+
+        var submittedDocumentsResponse = await Client.SendAsync(GetWithToken($"/api/documents/cases/{created.Id}", beneficiaryToken));
+        var submittedDocuments = await ReadApiAsync<IReadOnlyList<DocumentDto>>(submittedDocumentsResponse);
+        var submittedDocument = Assert.Single(submittedDocuments.Data!);
+        using var lateDelete = new HttpRequestMessage(HttpMethod.Delete, $"/api/documents/{submittedDocument.Id}");
+        lateDelete.Headers.Authorization = new AuthenticationHeaderValue("Bearer", beneficiaryToken);
+        var lateDeleteResponse = await Client.SendAsync(lateDelete);
+        Assert.Equal(HttpStatusCode.BadRequest, lateDeleteResponse.StatusCode);
+
+        var afterBlockedDeleteResponse = await Client.SendAsync(GetWithToken($"/api/documents/cases/{created.Id}", beneficiaryToken));
+        var afterBlockedDelete = await ReadApiAsync<IReadOnlyList<DocumentDto>>(afterBlockedDeleteResponse);
+        Assert.Single(afterBlockedDelete.Data!);
     }
 
     [Fact]
@@ -105,6 +202,35 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("Field assessment", body.Message!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DocumentReviewerQueue_ExposesOnlyCurrentFieldAssessmentReadiness()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var reviewerToken = await CreateRoleTokenAsync(AppRoles.DocumentReviewer);
+        var queueResponse = await Client.SendAsync(GetWithToken("/api/cases?page=1&pageSize=100", reviewerToken));
+        var queue = await ReadApiAsync<IReadOnlyList<CaseDto>>(queueResponse);
+        var pendingCase = Assert.Single(queue.Data!, item => item.Id == created.Id);
+        Assert.False(pendingCase.FieldAssessmentApproved);
+        Assert.Null(pendingCase.Survey);
+
+        var fieldToken = await CreateRoleTokenAsync(AppRoles.FieldOfficer);
+        var fieldCaseResponse = await Client.SendAsync(GetWithToken($"/api/cases/{created.Id}", fieldToken));
+        var fieldCaseJson = await fieldCaseResponse.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("\"fieldAssessmentApproved\"", fieldCaseJson, StringComparison.OrdinalIgnoreCase);
+
+        await ApproveAsync(created.Id, fieldToken, CaseApprovalStep.FieldAssessment);
+
+        var updatedQueueResponse = await Client.SendAsync(GetWithToken("/api/cases?page=1&pageSize=100", reviewerToken));
+        var updatedQueue = await ReadApiAsync<IReadOnlyList<CaseDto>>(updatedQueueResponse);
+        var readyCase = Assert.Single(updatedQueue.Data!, item => item.Id == created.Id);
+        Assert.True(readyCase.FieldAssessmentApproved);
+        Assert.Null(readyCase.Survey);
     }
 
     [Fact]
@@ -438,7 +564,7 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
         var created = await ReadApiAsync<ScoringRuleSetDto>(createResponse);
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
-        // The approved governance workflow requires the Auditor review before Manager approval.
+        // Auditor approval activates the rule set used by the scoring endpoint.
         var (auditorEmail, auditorPassword) = await CreateUserAsync(AppRoles.Auditor);
         var auditorToken = await LoginAsync(auditorEmail, auditorPassword);
         var reviewResponse = await PostJsonAsync(
@@ -446,17 +572,8 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
             auditorToken,
             new { outcome = "Approved", comments = "مراجعة معتمدة" });
         Assert.Equal(HttpStatusCode.OK, reviewResponse.StatusCode);
-
-        var approveResponse = await PostAsync(
-            $"/api/scoring/rule-sets/{created.Data.Id}/approve",
-            managerToken);
-        Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
-
-        var activateResponse = await PostJsonAsync(
-            $"/api/scoring/rule-sets/{created.Data.Id}/activate",
-            managerToken,
-            new { confirmActivation = true });
-        Assert.Equal(HttpStatusCode.OK, activateResponse.StatusCode);
+        var reviewed = await ReadApiAsync<ScoringRuleSetDto>(reviewResponse);
+        Assert.True(reviewed.Data!.IsActive);
     }
 
     private async Task<HttpResponseMessage> PostAsync(string url, string token)

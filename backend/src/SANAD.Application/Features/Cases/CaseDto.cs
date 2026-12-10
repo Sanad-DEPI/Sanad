@@ -21,6 +21,9 @@ public sealed class CaseDto
 
     public DateTime? VerifiedAt { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? FieldAssessmentApproved { get; init; }
+
     public int PausedDays { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

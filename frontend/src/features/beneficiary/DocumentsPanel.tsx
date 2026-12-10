@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
+import { ConfirmPanel } from '../../components/ConfirmPanel'
 import { DataState } from '../../components/DataState'
 import { SelectField } from '../../components/SelectField'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -9,17 +10,17 @@ import { labelOr } from '../../lib/labels'
 import { saveBlob } from '../../lib/download'
 import { useAsync } from '../../lib/useAsync'
 import { validateUpload } from '../../lib/uploadRules'
-import { acceptedUploadTypes, documentTypes, downloadDocument, getMyFamily, listDocuments, uploadDocument, type DocumentType } from '../../services/beneficiaryService'
+import { acceptedUploadTypes, deleteDocument, documentTypes, downloadDocument, getMyFamily, listDocuments, uploadDocument, type DocumentType } from '../../services/beneficiaryService'
 import { toApiError } from '../../services/errors'
 import type { CaseDocument } from '../../types/beneficiary'
 
 interface Props {
   caseId: string
-  /** False once the case is withdrawn: documents stay visible but cannot be added. */
-  canUpload: boolean
+  /** Documents can only be changed while the case is a draft. */
+  canEditDocuments: boolean
 }
 
-export function DocumentsPanel({ caseId, canUpload }: Props) {
+export function DocumentsPanel({ caseId, canEditDocuments }: Props) {
   const { t, formatDate } = useTranslation()
   const docs = useAsync(() => listDocuments(caseId), [caseId])
   // Family members only feed the optional "applies to" choice, so a failure here is ignored.
@@ -30,8 +31,11 @@ export function DocumentsPanel({ caseId, canUpload }: Props) {
   const [memberId, setMemberId] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [replacing, setReplacing] = useState<CaseDocument | null>(null)
+  const [deleting, setDeleting] = useState<CaseDocument | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
+  const [deleteDone, setDeleteDone] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -55,8 +59,9 @@ export function DocumentsPanel({ caseId, canUpload }: Props) {
 
   async function handleUpload(event: FormEvent) {
     event.preventDefault()
-    if (uploading) return
+    if (uploading || deletingId) return
     setDone(false)
+    setDeleteDone(false)
     const problem = validateUpload(type, file)
     if (problem) {
       setError(t(`documents.errors.${problem}`))
@@ -81,6 +86,30 @@ export function DocumentsPanel({ caseId, canUpload }: Props) {
     }
   }
 
+  async function handleDelete() {
+    if (!deleting || deletingId || uploading) return
+    const document = deleting
+    setDeletingId(document.id)
+    setError(null)
+    setDone(false)
+    setDeleteDone(false)
+    try {
+      await deleteDocument(document.id)
+      setDeleting(null)
+      setDeleteDone(true)
+      docs.reload()
+    } catch (reason) {
+      const message = toApiError(reason).message
+      setError(
+        message === 'Documents can be deleted only while the case is in Draft.'
+          ? t('documents.deleteDraftOnly')
+          : message || t('common.loadFailed'),
+      )
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   async function handleDownload(doc: CaseDocument) {
     setDownloadError(null)
     try {
@@ -98,6 +127,8 @@ export function DocumentsPanel({ caseId, canUpload }: Props) {
       <h2 id="documents-title" className="card__title">{t('documents.title')}</h2>
       <p className="muted">{t('documents.intro')}</p>
       {downloadError && <Alert variant="error">{downloadError}</Alert>}
+      {!canEditDocuments && <Alert variant="info">{t('documents.lockedAfterSubmission')}</Alert>}
+      {deleteDone && <Alert variant="success">{t('documents.deleted')}</Alert>}
 
       <DataState state={docs} isEmpty={(list) => list.length === 0} emptyText={t('documents.empty')}>
         {(list) => (
@@ -109,7 +140,7 @@ export function DocumentsPanel({ caseId, canUpload }: Props) {
                   <th scope="col">{t('documents.status')}</th>
                   <th scope="col">{t('documents.uploadedOn')}</th>
                   <th scope="col">{t('documents.reason')}</th>
-                  <th scope="col"><span className="sr-only">{t('documents.download')}</span></th>
+                  <th scope="col"><span className="sr-only">{t('documents.actions')}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -121,9 +152,36 @@ export function DocumentsPanel({ caseId, canUpload }: Props) {
                     <td style={{ whiteSpace: 'normal' }}>{doc.rejectionReason ?? '—'}</td>
                     <td>
                       <div className="filter-row">
-                        <Button size="sm" variant="secondary" onClick={() => void handleDownload(doc)}>{t('documents.download')}</Button>
-                        {canUpload && doc.status?.toLowerCase() === 'rejected' && (
-                          <Button size="sm" variant="accent" onClick={() => startReplace(doc)}>{t('documents.replace')}</Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={uploading || deletingId !== null}
+                          onClick={() => void handleDownload(doc)}
+                        >
+                          {t('documents.download')}
+                        </Button>
+                        {canEditDocuments && doc.status?.toLowerCase() === 'rejected' && (
+                          <Button
+                            size="sm"
+                            variant="accent"
+                            disabled={uploading || deletingId !== null}
+                            onClick={() => startReplace(doc)}
+                          >
+                            {t('documents.replace')}
+                          </Button>
+                        )}
+                        {canEditDocuments && (
+                          <Button
+                            size="sm"
+                            variant="accent"
+                            disabled={uploading || deletingId !== null}
+                            onClick={() => {
+                              setDeleteDone(false)
+                              setDeleting(doc)
+                            }}
+                          >
+                            {t('documents.delete')}
+                          </Button>
                         )}
                       </div>
                     </td>
@@ -135,7 +193,18 @@ export function DocumentsPanel({ caseId, canUpload }: Props) {
         )}
       </DataState>
 
-      {canUpload && (
+      {deleting && (
+        <ConfirmPanel
+          title={t('documents.deleteTitle', { type: typeLabel(deleting.type) })}
+          message={t('documents.deleteMessage')}
+          confirmLabel={t('documents.delete')}
+          busy={deletingId === deleting.id}
+          onConfirm={() => void handleDelete()}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+
+      {canEditDocuments && (
         <form onSubmit={handleUpload} noValidate className="stack">
           {replacing && (
             <Alert variant="info">
@@ -171,7 +240,9 @@ export function DocumentsPanel({ caseId, canUpload }: Props) {
             </div>
           </div>
           <div>
-            <Button type="submit" disabled={uploading}>{uploading ? t('documents.uploading') : t('documents.upload')}</Button>
+            <Button type="submit" disabled={uploading || deletingId !== null}>
+              {uploading ? t('documents.uploading') : t('documents.upload')}
+            </Button>
           </div>
         </form>
       )}

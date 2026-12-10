@@ -39,7 +39,12 @@ export function CaseDetailPage() {
       setNotice(success)
       state.reload()
     } catch (error) {
-      setActionError(toApiError(error).message || t('common.loadFailed'))
+      const message = toApiError(error).message
+      setActionError(
+        message === 'Required documents must be uploaded before case submission.'
+          ? t('cases.detail.requiredDocumentsMissing')
+          : message || t('common.loadFailed'),
+      )
     } finally {
       setBusy(false)
     }
@@ -67,9 +72,9 @@ export function CaseDetailPage() {
 
               {confirming === 'submit' && (
                 <ConfirmPanel
-                  title={t('cases.detail.submit')}
+                  title={t('cases.detail.submitConfirmTitle')}
                   message={t('cases.detail.submitHint')}
-                  confirmLabel={busy ? t('cases.detail.submitting') : t('cases.detail.submit')}
+                  confirmLabel={busy ? t('cases.detail.submitting') : t('cases.detail.submitConfirm')}
                   busy={busy}
                   onConfirm={() => void run(() => submitCase(item.id), t('cases.detail.submitted_ok'))}
                   onCancel={() => setConfirming(null)}
@@ -123,7 +128,7 @@ export function CaseDetailPage() {
               )}
             </section>
 
-            <DocumentsPanel caseId={item.id} canUpload={item.status?.toLowerCase() !== 'withdrawn'} />
+            <DocumentsPanel caseId={item.id} canEditDocuments={item.status?.toLowerCase() === 'draft'} />
             <CaseHistory history={item.history} approvals={item.approvals} />
           </>
         )}
