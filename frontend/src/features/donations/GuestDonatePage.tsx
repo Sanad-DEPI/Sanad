@@ -12,6 +12,7 @@ import { toApiError } from '../../services/errors'
 import { useCooldown } from '../auth/useCooldown'
 import type { CheckoutResult } from '../../types/donations'
 import { CheckoutSummary } from './CheckoutSummary'
+import { PaymentMethods } from './PaymentMethods'
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -48,7 +49,15 @@ export function GuestDonatePage() {
           donationId: created.donationId,
           receiptToken: created.receiptToken,
           gatewayRef: fakeGatewayRefFromUrl(created.paymentUrl),
+          amount: created.amount ?? undefined,
+          fee: created.fee ?? undefined,
+          currency: created.currency ?? undefined,
         })
+      }
+      // The gateway shows the amount, fee and total, so go straight to it.
+      if (created.paymentUrl) {
+        window.location.assign(created.paymentUrl)
+        return
       }
       setResult(created)
     } catch (error) {
@@ -73,6 +82,7 @@ export function GuestDonatePage() {
           {formError && <Alert variant="error">{formError}</Alert>}
           <FormField id="amount" label={t('donation.amount')} value={amount} onChange={setAmount} error={errors.amount} inputMode="decimal" hint={t('donation.amountHint')} required />
           <FormField id="email" type="email" label={t('donation.guest.email')} value={email} onChange={setEmail} error={errors.email} autoComplete="email" required />
+          <PaymentMethods />
           <p className="muted">{t('donation.guest.generalOnly')}</p>
           <Button type="submit" fullWidth disabled={submitting || cooldown.active}>
             {submitting ? t('donation.submitting') : t('donation.submit')}

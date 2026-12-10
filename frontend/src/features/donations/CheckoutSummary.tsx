@@ -1,21 +1,14 @@
-import { useEffect } from 'react'
 import { Alert } from '../../components/Alert'
 import { Money } from '../../components/Money'
 import { useTranslation } from '../../i18n/languageContext'
 import type { CheckoutResult } from '../../types/donations'
 
-const redirectDelayMs = 4000
-
-/** Shows the fee, currency and expiry the backend returned, then sends the donor to the payment provider. */
+/**
+ * Shown only when the backend created the donation but returned no payment link.
+ * It lists what was recorded, then asks the donor to start again.
+ */
 export function CheckoutSummary({ result }: { result: CheckoutResult }) {
   const { t, formatDate } = useTranslation()
-  const url = result.paymentUrl
-
-  useEffect(() => {
-    if (!url) return
-    const id = window.setTimeout(() => window.location.assign(url), redirectDelayMs)
-    return () => window.clearTimeout(id)
-  }, [url])
 
   const total = result.amount !== null && result.fee !== null ? result.amount + result.fee : null
 
@@ -44,16 +37,7 @@ export function CheckoutSummary({ result }: { result: CheckoutResult }) {
           </>
         )}
       </dl>
-      {url ? (
-        <>
-          <p className="muted">{t('donation.guest.redirecting')}</p>
-          <a className="button button--primary" href={url}>
-            {t('donation.guest.continuePay')}
-          </a>
-        </>
-      ) : (
-        <Alert variant="error">{t('donation.guest.noPaymentUrl')}</Alert>
-      )}
+      <Alert variant="error">{t('donation.guest.noPaymentUrl')}</Alert>
     </section>
   )
 }

@@ -86,6 +86,8 @@ export function PaymentReturnPage() {
       ? `/receipts/guest/${target.donationId}`
       : `/donor/donations/${target.donationId}/receipt`
   const retryPath = isAuthenticated ? '/donate' : '/donate/guest'
+  // A failed donation can still succeed from the same gateway reference, so retry opens it again.
+  const retryPaymentPath = target?.gatewayRef ? `/payments/fake/${target.gatewayRef}` : retryPath
 
   if (phase === 'checking') return <Shell><LoadingIndicator label={t('donation.paymentReturn.checking')} /></Shell>
 
@@ -93,25 +95,42 @@ export function PaymentReturnPage() {
     <Shell>
       {phase === 'success' && (
         <State variant="success" title={t('donation.paymentReturn.successTitle')} text={t('donation.paymentReturn.successText')}>
-          <Link className="button button--primary" to={receiptPath}>{t('donation.viewReceipt')}</Link>
+          <div className="payment-return__actions">
+            <Link className="button button--primary" to={receiptPath}>{t('donation.viewReceipt')}</Link>
+            <Link className="button button--secondary" to="/">{t('donation.paymentReturn.home')}</Link>
+          </div>
         </State>
       )}
       {phase === 'pending' && (
-        <State variant="info" title={t('donation.paymentReturn.pendingTitle')} text={t('donation.paymentReturn.pendingText')} detail={message} />
+        <State variant="info" title={t('donation.paymentReturn.pendingTitle')} text={t('donation.paymentReturn.pendingText')} detail={message}>
+          <div className="payment-return__actions">
+            <Button onClick={() => setRound((value) => value + 1)}>{t('donation.paymentReturn.checkAgain')}</Button>
+            <Link className="button button--secondary" to="/">{t('donation.paymentReturn.home')}</Link>
+          </div>
+        </State>
       )}
       {phase === 'timeout' && (
         <State variant="info" title={t('donation.paymentReturn.timeoutTitle')} text={t('donation.paymentReturn.timeoutText')} detail={message}>
-          <Button onClick={() => setRound((value) => value + 1)}>{t('donation.paymentReturn.checkAgain')}</Button>
+          <div className="payment-return__actions">
+            <Button onClick={() => setRound((value) => value + 1)}>{t('donation.paymentReturn.checkAgain')}</Button>
+            <Link className="button button--secondary" to="/">{t('donation.paymentReturn.home')}</Link>
+          </div>
         </State>
       )}
       {phase === 'failed' && (
         <State variant="error" title={t('donation.paymentReturn.failedTitle')} text={t('donation.paymentReturn.failedText')} detail={message}>
-          <Link className="button button--primary" to={retryPath}>{t('donation.paymentReturn.donateAgain')}</Link>
+          <div className="payment-return__actions">
+            <Link className="button button--primary" to={retryPaymentPath}>{t('donation.paymentReturn.retryPayment')}</Link>
+            <Link className="button button--secondary" to="/">{t('donation.paymentReturn.home')}</Link>
+          </div>
         </State>
       )}
       {phase === 'missing' && (
         <State variant="error" title={t('donation.paymentReturn.missingTitle')} text={t('donation.paymentReturn.missingText')}>
-          <Link className="button button--primary" to={retryPath}>{t('donation.paymentReturn.donateAgain')}</Link>
+          <div className="payment-return__actions">
+            <Link className="button button--primary" to={retryPath}>{t('donation.paymentReturn.donateAgain')}</Link>
+            <Link className="button button--secondary" to="/">{t('donation.paymentReturn.home')}</Link>
+          </div>
         </State>
       )}
     </Shell>

@@ -14,6 +14,7 @@ import { toApiError } from '../../services/errors'
 import type { CheckoutResult, DonationCategory } from '../../types/donations'
 import { useCooldown } from '../auth/useCooldown'
 import { CheckoutSummary } from './CheckoutSummary'
+import { PaymentMethods } from './PaymentMethods'
 
 export function DonatePage() {
   const { t, language } = useTranslation()
@@ -49,7 +50,15 @@ export function DonatePage() {
           kind: 'donor',
           donationId: created.donationId,
           gatewayRef: fakeGatewayRefFromUrl(created.paymentUrl),
+          amount: created.amount ?? undefined,
+          fee: created.fee ?? undefined,
+          currency: created.currency ?? undefined,
         })
+      }
+      // The gateway shows the amount, fee and total, so go straight to it.
+      if (created.paymentUrl) {
+        window.location.assign(created.paymentUrl)
+        return
       }
       setResult(created)
     } catch (error) {
@@ -87,6 +96,7 @@ export function DonatePage() {
                   {errors.category && <span className="field-error">{errors.category}</span>}
                 </div>
                 <FormField id="amount" label={t('donation.amount')} value={amount} onChange={setAmount} error={errors.amount} inputMode="decimal" hint={t('donation.amountHint')} required />
+                <PaymentMethods />
                 <Button type="submit" fullWidth disabled={submitting || cooldown.active}>
                   {submitting ? t('donation.submitting') : t('donation.submit')}
                 </Button>
