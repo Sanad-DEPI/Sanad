@@ -30,10 +30,10 @@ export function MyDonationsPage() {
         actions={<Link className="button button--accent" to="/donate">{t('donation.donateNow')}</Link>}
       />
       {statuses.length > 1 && (
-        <div className="filter-row" role="group" aria-label={t('donation.status')}>
-          <Button size="sm" variant={filter === null ? 'primary' : 'secondary'} aria-pressed={filter === null} onClick={() => setFilter(null)}>{t('common.all')}</Button>
+        <div className="filter-row donation-status-filter" role="group" aria-label={t('donation.status')}>
+          <Button size="sm" variant={filter === null ? 'primary' : 'ghost'} aria-pressed={filter === null} onClick={() => setFilter(null)}>{t('common.all')}</Button>
           {statuses.map((status) => (
-            <Button key={status} size="sm" variant={filter === status ? 'primary' : 'secondary'} aria-pressed={filter === status} onClick={() => setFilter(status)}>
+            <Button key={status} size="sm" variant={filter === status ? 'primary' : 'ghost'} aria-pressed={filter === status} onClick={() => setFilter(status)}>
               <StatusBadge status={status} />
             </Button>
           ))}

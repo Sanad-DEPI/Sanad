@@ -92,9 +92,9 @@ export function DonatePage() {
   }
 
   return (
-    <div className="page">
+    <div className="page donation-page">
       <PageHeader title={t('donation.donor.title')} intro={t('donation.donor.intro')} />
-      <section className="card auth-card">
+      <section className="card">
         {result ? (
           <CheckoutSummary result={result} />
         ) : (

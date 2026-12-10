@@ -97,7 +97,9 @@ export function PaymentMethods({ onSelectionChange }: PaymentMethodsProps) {
                   {wordmark}
                 </span>
                 <span className="payment-method__name">{label}</span>
-                {!isAvailable && (
+                {isAvailable ? (
+                  <span className="payment-method__badge payment-method__badge--placeholder" aria-hidden="true">{'\u00A0'}</span>
+                ) : (
                   <span className="payment-method__badge">{t('donation.paymentMethods.comingSoon')}</span>
                 )}
               </label>

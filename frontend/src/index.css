@@ -168,6 +168,12 @@ a {
   gap: var(--space-4);
 }
 
+.donation-page {
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
 .page-heading {
   margin-bottom: var(--space-1);
 }
@@ -1963,6 +1969,41 @@ a {
   flex: 0 0 auto;
 }
 
+.donation-status-filter {
+  align-items: center;
+}
+
+.donation-status-filter .button .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.donation-status-filter .button .badge::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+}
+
+.donation-status-filter .button .badge--success::before {
+  background: var(--color-success);
+}
+
+.donation-status-filter .button .badge--warning::before {
+  background: var(--color-accent);
+}
+
+.donation-status-filter .button .badge--danger::before {
+  background: var(--color-danger);
+}
+
 .form-field select {
   width: 100%;
   min-height: var(--control-height-md);
@@ -2289,20 +2330,20 @@ a {
 }
 
 .payment-methods__grid {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.75rem, 1fr));
   gap: var(--space-2);
 }
 
 .payment-method {
   position: relative;
   display: flex;
-  flex: 0 1 5.25rem;
   flex-direction: column;
+  height: 100%;
   align-items: center;
   justify-content: center;
   gap: var(--space-1);
-  min-height: 4.5rem;
+  min-height: 5.5rem;
   padding: var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -2415,6 +2456,10 @@ a {
   color: var(--color-text-muted);
   font-size: 0.6875rem;
   white-space: nowrap;
+}
+
+.payment-method__badge--placeholder {
+  visibility: hidden;
 }
 
 .payment-return__actions {
