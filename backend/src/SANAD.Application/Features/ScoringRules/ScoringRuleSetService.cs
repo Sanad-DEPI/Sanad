@@ -4,9 +4,9 @@ using SANAD.Domain.Entities;
 namespace SANAD.Application.Features.ScoringRules;
 
 /// <summary>
-/// Saves scoring rule sets as new versions (requirements FR-SC-7 and FR-SC-8) under the approved
-/// governance workflow: Manager draft -> Auditor review -> Manager approval -> Manager activation.
-/// Invalid input throws ArgumentException, which the API maps to HTTP 400.
+/// Saves scoring rule sets as new versions under the approved workflow: Manager draft -> Auditor
+/// review; an Approved review activates the version. Invalid input throws ArgumentException,
+/// which the API maps to HTTP 400.
 /// </summary>
 public sealed class ScoringRuleSetService(
     IScoringRuleSetRepository repository,
@@ -83,97 +83,35 @@ public sealed class ScoringRuleSetService(
             return null;
         }
 
-        if (ruleSet.ApprovedAt is not null)
-        {
-            throw new ArgumentException("An approved scoring rule set can no longer be reviewed.");
-        }
-
         if (ruleSet.ActivatedAt is not null || ruleSet.IsActive)
         {
             throw new ArgumentException("An active scoring rule set can no longer be reviewed.");
         }
 
+        var isLegacyUnactivatedApproval =
+            ruleSet.ReviewedAt is not null &&
+            ruleSet.ActivatedAt is null &&
+            string.Equals(ruleSet.ReviewOutcome, ScoringReviewOutcome.Approved, StringComparison.Ordinal);
+        if (ruleSet.ReviewedAt is not null && !isLegacyUnactivatedApproval)
+        {
+            throw new ArgumentException("The Manager must edit this version before it can be reviewed again.");
+        }
+
+        var reviewedAt = timeProvider.GetUtcNow().UtcDateTime;
         ruleSet.ReviewedById = actorUserId;
-        ruleSet.ReviewedAt = timeProvider.GetUtcNow().UtcDateTime;
+        ruleSet.ReviewedAt = reviewedAt;
         ruleSet.ReviewOutcome = request.Outcome;
         ruleSet.ReviewComments = request.Comments.Trim();
-        await repository.SaveChangesAsync(cancellationToken);
-
-        return ToDto(ruleSet);
-    }
-
-    public async Task<ScoringRuleSetDto?> ApproveAsync(
-        Guid id,
-        string actorUserId,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(actorUserId);
-
-        var ruleSet = await repository.GetByIdAsync(id, cancellationToken);
-        if (ruleSet is null)
+        if (string.Equals(request.Outcome, ScoringReviewOutcome.Approved, StringComparison.Ordinal))
         {
-            return null;
+            ruleSet.ActivatedById = actorUserId;
+            ruleSet.ActivatedAt = reviewedAt;
+            await repository.ActivateAsync(ruleSet, cancellationToken);
         }
-
-        if (ruleSet.ApprovedAt is not null)
+        else
         {
-            throw new ArgumentException("This scoring rule set has already been approved.");
+            await repository.SaveChangesAsync(cancellationToken);
         }
-
-        if (ruleSet.ActivatedAt is not null || ruleSet.IsActive)
-        {
-            throw new ArgumentException("An active scoring rule set can no longer be approved.");
-        }
-
-        if (!ruleSet.HasApprovedAuditorReview())
-        {
-            throw new ArgumentException("The Auditor must review and accept the rule set before the Manager can approve it.");
-        }
-
-        ruleSet.ApprovedById = actorUserId;
-        ruleSet.ApprovedAt = timeProvider.GetUtcNow().UtcDateTime;
-        await repository.SaveChangesAsync(cancellationToken);
-
-        return ToDto(ruleSet);
-    }
-
-    public async Task<ScoringRuleSetDto?> ActivateAsync(
-        Guid id,
-        string actorUserId,
-        bool confirmed,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(actorUserId);
-
-        if (!confirmed)
-        {
-            throw new ArgumentException("Explicit confirmation is required to activate a scoring rule set.");
-        }
-
-        var ruleSet = await repository.GetByIdAsync(id, cancellationToken);
-        if (ruleSet is null)
-        {
-            return null;
-        }
-
-        if (ruleSet.ActivatedAt is not null || ruleSet.IsActive)
-        {
-            throw new ArgumentException("An activated scoring rule set cannot be activated again.");
-        }
-
-        if (!ruleSet.HasApprovedAuditorReview())
-        {
-            throw new ArgumentException("A scoring rule set must be reviewed and accepted by the Auditor before activation.");
-        }
-
-        if (ruleSet.ApprovedAt is null)
-        {
-            throw new ArgumentException("A scoring rule set must be approved before activation.");
-        }
-
-        ruleSet.ActivatedById = actorUserId;
-        ruleSet.ActivatedAt = timeProvider.GetUtcNow().UtcDateTime;
-        await repository.ActivateAsync(ruleSet, cancellationToken);
 
         return ToDto(ruleSet);
     }
@@ -208,11 +146,6 @@ public sealed class ScoringRuleSetService(
         if (ruleSet.IsActive || ruleSet.ActivatedAt is not null)
         {
             throw new ArgumentException("An active scoring rule set can no longer be edited.");
-        }
-
-        if (ruleSet.ApprovedAt is not null)
-        {
-            throw new ArgumentException("An approved scoring rule set can no longer be edited; save a new version.");
         }
     }
 

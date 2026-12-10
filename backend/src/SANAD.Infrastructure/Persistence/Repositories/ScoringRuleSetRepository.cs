@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 using SANAD.Application.Features.ScoringRules;
+using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
 
 namespace SANAD.Infrastructure.Persistence.Repositories;
@@ -18,7 +19,8 @@ public sealed class ScoringRuleSetRepository(AppDbContext context) : IScoringRul
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 ruleSet => ruleSet.IsActive &&
-                           ruleSet.ApprovedAt != null &&
+                           ruleSet.ReviewedAt != null &&
+                           ruleSet.ReviewOutcome == ScoringReviewOutcome.Approved &&
                            ruleSet.ActivatedAt != null,
                 cancellationToken);
     }

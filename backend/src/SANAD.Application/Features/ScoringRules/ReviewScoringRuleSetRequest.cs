@@ -4,9 +4,8 @@ using SANAD.Domain.Constants;
 namespace SANAD.Application.Features.ScoringRules;
 
 /// <summary>
-/// The generic Auditor's review of a Draft rule set. Both the outcome and the comments are
-/// mandatory: the approved governance workflow requires the review to be recorded, and the
-/// Manager must be able to read what was reviewed before approving.
+/// The Auditor's review of a pending rule set. Both the outcome and comments are mandatory.
+/// An Approved outcome activates the version.
 /// </summary>
 public sealed class ReviewScoringRuleSetRequest
 {

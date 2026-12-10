@@ -14,7 +14,10 @@ public sealed class FakeScoringRuleSetRepository : IScoringRuleSetRepository
 
     public Task<ScoringRuleSet?> GetActiveAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(_items.FirstOrDefault(item =>
-            item.IsActive && item.ApprovedAt is not null && item.ActivatedAt is not null));
+            item.IsActive &&
+            item.ReviewedAt is not null &&
+            item.ReviewOutcome == SANAD.Domain.Constants.ScoringReviewOutcome.Approved &&
+            item.ActivatedAt is not null));
 
     public Task<IReadOnlyList<ScoringRuleSet>> ListAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ScoringRuleSet>>(_items.OrderByDescending(item => item.Version).ToList());

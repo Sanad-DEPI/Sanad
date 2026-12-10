@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
+import { Alert } from '../../components/Alert'
 import { DataState } from '../../components/DataState'
 import { PageHeader } from '../../components/PageHeader'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -47,6 +48,9 @@ export function RuleSetDetailPage() {
                     </div>
                   ))}
                 </dl>
+                {set.status === 'NeedsGovernance' && (
+                  <Alert variant="info">{t('rules.detail.needsGovernance')}</Alert>
+                )}
                 {allowed.edit && <div><Link className="button button--secondary" to={`/scoring-rules/${set.id}/edit`}>{t('rules.detail.edit')}</Link></div>}
               </section>
               <section className="card card--stack" aria-labelledby="rule-params">

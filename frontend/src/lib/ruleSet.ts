@@ -81,10 +81,10 @@ export function validateRule(values: RuleValues): RuleErrors {
 /** Request body for POST / PUT /scoring/rule-sets. The property names follow the brief. */
 export function ruleToBody(values: RuleValues) {
   return {
-    financialWeight: parseDecimal(values.financialWeight),
-    socialWeight: parseDecimal(values.socialWeight),
-    healthWeight: parseDecimal(values.healthWeight),
-    educationWeight: parseDecimal(values.educationWeight),
+    weightFinancial: parseDecimal(values.financialWeight),
+    weightSocial: parseDecimal(values.socialWeight),
+    weightHealth: parseDecimal(values.healthWeight),
+    weightEducation: parseDecimal(values.educationWeight),
     povertyThreshold: parseDecimal(values.povertyThreshold),
     waitLambda: parseDecimal(values.waitLambda),
     waitMaxDays: parseDecimal(values.waitMaxDays),
@@ -114,29 +114,20 @@ export const isActiveRule = (set: RuleSet) => norm(set.status) === 'active'
 export interface RuleActions {
   edit: boolean
   review: boolean
-  approve: boolean
-  activate: boolean
-  /** Approve is offered, but no Auditor approval is on record yet: the server decides. */
-  approveWithoutReview: boolean
+  reject: boolean
 }
 
-/**
- * What each role may do with a rule set in its current state (workflow: Manager drafts -> Auditor
- * reviews -> Manager approves -> Manager activates). Auditors get review only; Managers never get
- * review. This is UX only: the backend enforces the workflow, including "activation needs both the
- * Auditor review and the Manager approval".
- */
+/** Manager edits pending/rejected versions; an Auditor's approval activates a pending version. */
 export function ruleActions(role: 'Manager' | 'Auditor', set: RuleSet): RuleActions {
   const status = norm(set.status)
-  const outcome = norm(set.reviewOutcome)
-  const draft = status === 'draft'
+  const editable = status === 'draft' || status === 'pendingreview' || status === 'rejected'
   const manager = role === 'Manager'
+  const pendingReview = status === 'draft' || status === 'pendingreview'
+  const canReview = !manager && (pendingReview || status === 'pendingactivation')
   return {
-    edit: manager && draft,
-    review: !manager && draft,
-    approve: manager && draft && outcome !== 'rejected',
-    activate: manager && status === 'approved',
-    approveWithoutReview: manager && draft && outcome !== 'rejected' && outcome !== 'approved',
+    edit: manager && editable,
+    review: canReview,
+    reject: canReview,
   }
 }
 

@@ -1,5 +1,3 @@
-using SANAD.Domain.Constants;
-
 namespace SANAD.Domain.Entities;
 
 /// <summary>
@@ -52,12 +50,7 @@ public sealed class ScoringRuleSet
         return weights.All(w => w >= 0m && w <= 1m) && weights.Sum() == 1.00m;
     }
 
-    /// <summary>True only when the Auditor accepted this exact version.</summary>
-    public bool HasApprovedAuditorReview() =>
-        ReviewedAt is not null &&
-        string.Equals(ReviewOutcome, ScoringReviewOutcome.Approved, StringComparison.Ordinal);
-
-    /// <summary>Clears review and approval after a Draft edit, so a changed version is re-reviewed.</summary>
+    /// <summary>Clears prior review metadata after an editable version changes.</summary>
     public void ResetReviewAndApproval()
     {
         ReviewedById = null;

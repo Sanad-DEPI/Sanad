@@ -167,11 +167,11 @@ SANAD distinguishes public account types, staff roles, and guest donation:
 | Manager | Staff account created and assigned by Super Admin | Reviews system eligibility recommendations and makes the final eligibility decision; may override the recommendation only with a reason while preserving both recommendation and decision. The only role that may deactivate/reactivate a family account; deactivation requires a reason. Participates in the approved payout authorization step. |
 | Document Reviewer / Validator | Staff account created and assigned by Super Admin | Verifies National IDs and submitted documents; handles correction requests and verification outcomes; records whether each specific need is suitable for partial assistance and why, or requires full assistance and why partial assistance is unsuitable. May read the family identity profile required for verification under Section 4.3, but must not receive needs assessment, scoring/ranking/priority, eligibility recommendations, financial, allocation, or payout data. Does not decide final family eligibility, authorize allocation, or execute payouts. |
 | Field Officer | Staff account created and assigned by Super Admin | Performs family valuation and needs assessment using a case reference and only the non-identifying assessment information needed, including household size, income, expenses, housing conditions, and medical and education needs. Must not access names, contact information, National IDs, identity documents, or unnecessary identifying information; must not perform identity verification or family registration. |
-| Auditor | Staff account created and assigned by Super Admin | Independently reviews proposed scoring rule sets (weights, point tables, eligibility thresholds, priority parameters) and records the review outcome with comments; may view audit logs. Must not create, edit, approve, or activate scoring rule sets, and does not receive Manager permissions. Distinct from Payout Auditor: holds no payout authorization, approval, or execution permission. Does not receive identity-data access. |
+| Auditor | Staff account created and assigned by Super Admin | Independently reviews proposed scoring rule sets (weights, point tables, eligibility thresholds, priority parameters) and records the review outcome with comments; an Approved review automatically activates that version; may view audit logs. Must not create or edit scoring rule sets, and does not receive Manager permissions. Distinct from Payout Auditor: holds no payout authorization, approval, or execution permission. Does not receive identity-data access. |
 | Payout Auditor | Staff account created and assigned by Super Admin | Performs only the assigned payout auditing responsibilities in the approved payout workflow. Do not infer access to identity information or unrelated modules. |
 | Treasurer | Staff account created and assigned by Super Admin | Executes payouts only after required Manager authorization and Payout Auditor approval. Must not independently approve their own payout or gain unrelated module access. |
 | Donor | Public registration path; system assigns the Donor role | Authenticated donations; may view only their own donation history, payment status, receipts, category, and anonymized impact updates. May donate to the general fund or an approved category, never select a family, browse cases, or see beneficiary identity/private case information. |
-| Beneficiary | Public registration path; system assigns the Beneficiary role | Registers their family and submits applications; may track only their own family's cases, statuses, corrections, decisions, and relevant notifications. May request information updates for authorized staff review and withdraw a submitted case before payout subject to safeguards. Cannot view other families or priority scores, change account type, or reopen a withdrawn case. |
+| Beneficiary | Public registration path; system assigns the Beneficiary role | Registers their family and submits applications; may track only their own family's cases, statuses, corrections, decisions, and relevant notifications. May remove documents from their own case only while it is in `Draft`; document changes are locked during review. May request information updates for authorized staff review and withdraw a submitted case before payout subject to safeguards. Cannot view other families or priority scores, change account type, or reopen a withdrawn case. |
 | Guest donor | No account or role | May donate to the general fund only, providing amount, payment details, and an email for receipt. Guest donations are not associated with a Donor account or donation category. Financial records and payment confirmations are retained. |
 
 Donor and Beneficiary are mutually exclusive account roles. Public registration
@@ -258,7 +258,8 @@ Section 4.3. The exact document-verification fields Document Reviewer may view
 remain **UNRESOLVED — REQUIRES DECISION** and belong to Module 2. Do not grant
 access beyond those scopes based on prior matrices, the ERD, or assumptions
 about workflow. The exact read/update/export/delete permissions not defined
-above also require approval.
+above also require approval. Beneficiary case-document removal is limited to
+the user's own `Draft` case as specified in FR-DOC-11.
 
 ### 4.2 Approved Manager family identity-data scope
 
@@ -320,6 +321,11 @@ The Document Reviewer must not receive `SPECIFICNEED` data, scoring results,
 priority or ranking values, eligibility recommendations, financial records, or
 unrelated case data. Document metadata and raw document files are Module 2's
 scope and must be limited to the specific verification task.
+
+For queue coordination only, the Document Reviewer may receive a boolean
+`FieldAssessmentApproved` flag for the current submission cycle. It indicates
+whether the case is ready for document-verification approval; it must not expose
+field-assessment answers, comments, or the Field Officer's identity.
 
 Document Reviewer identity-data reads shall be audit-logged under FR-ROLE-15.
 The Module 5 `AUDITLOG` integration is not implemented yet; until it exists,
@@ -441,8 +447,8 @@ parser extracts the governorate code but does not validate it against a list.
 - **FR-CASE-3:** The system shall support the approved case states `Draft`,
   `PendingReview`, `Verified`, `Rejected`, `Paused`, `Withdrawn`, and `Closed`.
   The approved workflow is `Draft -> PendingReview` on Beneficiary submission
-  with a complete survey; `FieldAssessment` approval by the Field Officer and
-  `DocumentVerification` approval by the Document Reviewer while
+  with a complete survey; `FieldAssessment` approval by the Field Officer,
+  followed by `DocumentVerification` approval by the Document Reviewer while
   `PendingReview`; `Verified` after document-verification approval; scoring;
   `Eligibility` approval by the Manager; allocation/payout; then automatic
   `Closed` after the final payout. Rejection at any approval step requires a
@@ -504,6 +510,9 @@ parser extracts the governorate code but does not validate it against a list.
   required financial, allocation, payout, or audit records.
 - **FR-CASE-14:** Beneficiaries may request updates to submitted family
   information; the changes do not take effect until authorized staff review.
+- **FR-CASE-15:** Before final submission, the Beneficiary shall confirm the
+  action after being told that the survey and documents cannot be changed while
+  the case is under review. Backend state validation remains authoritative.
 
 **Approved case lifecycle:** the transition graph, transition authorization,
 rejection correction/resubmission path, and survey timing in FR-CASE-3–7 are
@@ -562,6 +571,12 @@ scoring, financial, or unrelated case data.
   shall explicitly record whether partial assistance is suitable and why, or
   whether full assistance is required and why partial assistance is
   unsuitable. The system shall not automatically split every need.
+- **FR-DOC-11:** A Beneficiary may remove any document from their own case only
+  while the case is in `Draft`. Document uploads and removals are blocked while
+  the case is under review; they become available again only if the case is
+  returned to `Draft` for correction. Removal is a soft delete: the document is
+  hidden from the active case list, while its file and internal record are
+  retained. Retention and erasure periods remain unresolved.
 
 **UNRESOLVED — REQUIRES DECISION:** the source does not define document
 replacement, resubmission, retention, permitted file counts, malware scanning,
@@ -656,11 +671,11 @@ is `Domain/Scoring/EducationScoreCalculator.cs`.
 - **FR-SC-3:** The original specification requires an authorized administrator
   to configure weights, threshold, point values, waiting factor, and maximum
   wait without redeployment. The approved governance workflow (see Section 16.5)
-  resolves this to: Manager creates or edits a Draft rule set, Auditor reviews
-  and records an outcome with comments, Manager explicitly approves the reviewed
-  version, and Manager separately activates it. Super Admin receives no scoring
-  permission by implication, and the Auditor cannot edit, approve, or activate a
-  rule set.
+  resolves this to: Manager creates or edits a Draft rule set, and Auditor
+  reviews and records an outcome with comments. An Approved review immediately
+  activates that version; a Rejected review leaves the current active version
+  unchanged. Super Admin receives no scoring permission by implication, and the
+  Auditor cannot create or edit a rule set.
 - **FR-SC-4:** Scoring shall be deterministic and independently testable, with
   documented cases for each priority band.
 - **FR-SC-5:** Users shall not manually override a score. Corrections shall be
@@ -694,9 +709,11 @@ is `Domain/Scoring/EducationScoreCalculator.cs`.
 - Scores are persisted with their inputs, component scores, `BaseScore`,
   waiting days, `W`, `PriorityScore`, and rule version. Recalculation creates
   a new result only when the outcome or the rule version changes.
-- Manager creates or edits a Draft rule set, Auditor records the review
-  outcome, Manager approves, and Manager activates. Only one rule set is active.
-  The Auditor cannot edit, approve, or activate a rule set.
+- Manager creates or edits a Draft rule set, and Auditor records the review
+  outcome. An Approved review activates the new version and deactivates the
+  previous version; a Rejected review leaves the active version unchanged.
+  Exactly one version remains active. The Auditor cannot create or edit a rule
+  set.
 - Manual score overrides are not available.
 
 Tie-breaking between equal priority scores is resolved and implemented. Needs and
@@ -1628,28 +1645,32 @@ only. Audit rows are append-only (database trigger) and reading them requires th
 
 ### 16.5 Scoring rule-set governance
 
-Status is derived from persisted review/approval/activation fields rather than a
-new status column: Draft (no review), Reviewed (Auditor outcome recorded),
-Approved (Manager approval), Active (one row at most).
+Status is derived from persisted review/activation fields rather than a new
+status column: PendingReview (no outcome), Rejected (Auditor rejected the
+version), Active (Auditor approved and activated the version), or Previous
+(activated before, but superseded by a newer version).
+A previously reviewed Approved version with no activation record is treated as
+PendingActivation for compatibility; the Auditor can either reconfirm approval
+to activate it or reject it with comments. Rejection leaves the version inactive
+and does not change the current active version.
 
 1. Manager creates (`POST /api/scoring/rule-sets`) or edits (`PUT
-   /api/scoring/rule-sets/{id}`) a Draft. Editing a draft clears any earlier
-   review, approval, and activation.
+   /api/scoring/rule-sets/{id}`) a pending Draft. Editing a pending or rejected
+   version clears its earlier review outcome.
 2. Auditor reviews (`POST /api/scoring/rule-sets/{id}/review`) and records
    `Approved` or `Rejected` plus mandatory comments; reviewer identity and time
    are stored.
-3. Manager approves (`POST /api/scoring/rule-sets/{id}/approve`); approval is
-   refused unless the latest review outcome is `Approved`.
-4. Manager activates (`POST /api/scoring/rule-sets/{id}/activate`) with explicit
-   confirmation; activation is refused unless both review and approval exist, and
-   activating one version deactivates the previous one so exactly one version is
-   active.
-5. Versions are never overwritten: each create produces the next version and the
-   full history with responsible users, timestamps, outcomes, and comments is
-   retained.
+3. An `Approved` review activates that version immediately and deactivates the
+   previously active version in the same persistence operation. Until that
+   review succeeds, the previous active version remains in use. A `Rejected`
+   review does not change the active version.
+4. A legacy PendingActivation version may be reconfirmed as Approved or changed
+   to Rejected by the Auditor; either review outcome is final until the Manager
+   edits the version. Versions are never overwritten: each create produces the
+   next version and the full history with responsible users, timestamps,
+   outcomes, and comments is retained.
 
-Approval and activation are separate Manager actions on purpose; the Auditor
-cannot approve or activate, and the Manager cannot review.
+The Auditor cannot create or edit a rule set, and the Manager cannot review.
 
 ### 16.6 Authorization summary
 
@@ -1660,7 +1681,7 @@ cannot approve or activate, and the Manager cannot review.
 | View audit logs | Yes | Yes | No |
 | Create/edit scoring draft | Yes | No | No |
 | Review scoring rule set | No | Yes | No |
-| Approve/activate scoring rule set | Yes | No | No |
+| Review and activate an Approved scoring rule set | No | Yes | No |
 | Payout authorization/audit/execution | Unchanged | No | Unchanged |
 
 `Auditor` was added to the single role list and to staff administration, and a
