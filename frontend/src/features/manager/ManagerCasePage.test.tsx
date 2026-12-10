@@ -79,12 +79,13 @@ describe('ManagerCasePage', () => {
   })
 
   it('shows the server message when calculating fails', async () => {
-    vi.spyOn(manager, 'calculateScore').mockRejectedValue(new Error('No active scoring rule set.'))
+    setLanguage('ar')
+    vi.spyOn(manager, 'calculateScore').mockRejectedValue(new Error('There is no active scoring rule set.'))
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Recalculate score' }))
-    await userEvent.type(screen.getByLabelText('Reason for calculating'), 'First run')
-    await userEvent.click(screen.getByRole('button', { name: 'Calculate score' }))
-    expect(await screen.findByText('No active scoring rule set.')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('button', { name: 'إعادة حساب الدرجة' }))
+    await userEvent.type(screen.getByLabelText('سبب الحساب'), 'First run')
+    await userEvent.click(screen.getByRole('button', { name: 'حساب الدرجة' }))
+    expect(await screen.findByText('لا توجد مجموعة قواعد تقييم نشطة مكتملة مراجعة المدقق. يجب على المدقق الموافقة على إصدار قبل حساب الدرجات.')).toBeInTheDocument()
   })
 
   it('records the Eligibility step after confirmation', async () => {

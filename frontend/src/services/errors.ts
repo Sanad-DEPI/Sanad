@@ -28,8 +28,11 @@ export function isApiError(value: unknown): value is ApiError {
 
 /** Error for a 2xx response whose envelope says `succeeded: false`. */
 export function envelopeError(body: Partial<ApiResponse<unknown>>, status: number | null = null): ApiError {
+  const fieldErrors = collectFieldErrors(body)
+  const fieldMessages = Object.values(fieldErrors).flat()
   const messages = collectMessages(body)
-  return createApiError(messages[0] ?? '', { status, messages })
+  messages.push(...fieldMessages)
+  return createApiError(fieldMessages[0] ?? preferredMessage(messages), { status, messages, fieldErrors })
 }
 
 function collectMessages(body: unknown, allowTitle = true): string[] {
@@ -42,6 +45,11 @@ function collectMessages(body: unknown, allowTitle = true): string[] {
   }
   if (allowTitle && typeof record.title === 'string' && record.title && messages.length === 0) messages.push(record.title)
   return messages
+}
+
+function preferredMessage(messages: string[], fallback = ''): string {
+  if (messages[0] === 'Validation failed.' && messages[1]) return messages[1]
+  return messages[0] ?? fallback
 }
 
 // ASP.NET model-validation responses use { errors: { Field: ["msg"] } }.
@@ -74,7 +82,7 @@ export function toApiError(error: unknown, fallback = ''): ApiError {
     messages.push(...fieldMessages)
     const retryHeader = error.response?.headers?.['retry-after']
     const retry = retryHeader ? Number.parseInt(String(retryHeader), 10) : Number.NaN
-    return createApiError(messages[0] ?? fallback, {
+    return createApiError(fieldMessages[0] ?? preferredMessage(messages, fallback), {
       status,
       messages,
       fieldErrors,

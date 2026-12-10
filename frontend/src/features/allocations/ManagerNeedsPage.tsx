@@ -66,9 +66,11 @@ export function ManagerNeedsPage() {
     <div className="page">
       <PageHeader title={t('purchases.title')} intro={t('purchases.intro')} actions={validCase ? <Link to={`/manager/cases/${caseId}`}>{t('purchases.toCase')}</Link> : undefined} />
 
-      <form onSubmit={openCase} noValidate className="filter-row">
-        <FormField id="needs-case" label={t('allocations.browse.case')} value={caseInput} onChange={setCaseInput} error={caseError ?? undefined} hint={t('purchases.caseHint')} required />
-        <Button type="submit" variant="secondary">{t('purchases.load')}</Button>
+      <form onSubmit={openCase} noValidate className="card manager-needs__filter">
+        <div className="filter-row">
+          <FormField id="needs-case" label={t('allocations.browse.case')} value={caseInput} onChange={setCaseInput} error={caseError ?? undefined} hint={t('purchases.caseHint')} required />
+          <Button type="submit" variant="secondary">{t('purchases.load')}</Button>
+        </div>
       </form>
 
       {!validCase && caseId !== '' && <Alert variant="error">{t('allocations.invalidCase')}</Alert>}

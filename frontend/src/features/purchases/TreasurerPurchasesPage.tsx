@@ -69,7 +69,7 @@ export function TreasurerPurchasesPage() {
       <PageHeader title={t('treasurerPurchases.title')} intro={t('treasurerPurchases.intro')} />
       <Alert variant="info">{t('treasurerPurchases.limitation')}</Alert>
 
-      <form onSubmit={review} noValidate className="card card--stack">
+      <form onSubmit={review} noValidate className="card card--stack treasurer-purchases__form">
         {error && <Alert variant="error">{error}</Alert>}
         <FormField id="purchase-id" label={t('treasurerPurchases.purchaseId')} value={purchaseId} onChange={setPurchaseId} error={errors.purchaseId} hint={t('treasurerPurchases.purchaseIdHint')} required />
         <FormField id="purchase-reference" label={t('treasurerPurchases.reference')} value={reference} onChange={setReference} error={errors.reference} hint={t('treasurerPurchases.referenceHint')} required />

@@ -49,7 +49,9 @@ export function DashboardPage() {
           )
         }}
       </DataState>
-      <p><Link to="/donor/donations">{t('donation.dashboard.allDonations')}</Link></p>
+      <p className="donor-dashboard__actions">
+        <Link className="button button--secondary" to="/donor/donations">{t('donation.dashboard.allDonations')}</Link>
+      </p>
 
       <section className="card card--stack">
         <h2 className="card__title">{t('donation.dashboard.recentImpact')}</h2>

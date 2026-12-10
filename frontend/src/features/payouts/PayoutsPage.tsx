@@ -35,15 +35,17 @@ export function PayoutsPage() {
         actions={roles.manager ? <Link className="button button--primary" to="/payouts/new">{t('payouts.new')}</Link> : undefined}
       />
 
-      <div className="filter-row">
-        <SelectField
-          id="payout-status"
-          label={t('payouts.filter.status')}
-          value={status}
-          onChange={(value) => { setPage(1); setStatus(value) }}
-          options={payoutStatusFilters.map((value) => ({ value, label: t(`payouts.filter.${value}`) }))}
-          placeholder={t('common.all')}
-        />
+      <div className="card payouts-page__filters">
+        <div className="filter-row">
+          <SelectField
+            id="payout-status"
+            label={t('payouts.filter.status')}
+            value={status}
+            onChange={(value) => { setPage(1); setStatus(value) }}
+            options={payoutStatusFilters.map((value) => ({ value, label: t(`payouts.filter.${value}`) }))}
+            placeholder={t('common.all')}
+          />
+        </div>
       </div>
 
       <DataState state={state} isEmpty={(rows) => rows.length === 0} emptyText={t('payouts.empty')}>

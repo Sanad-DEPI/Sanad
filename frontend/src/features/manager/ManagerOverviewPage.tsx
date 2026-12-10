@@ -44,18 +44,19 @@ export function ManagerOverviewPage() {
   }
 
   return (
-    <div className="page">
+    <div className="page manager-overview">
       <PageHeader title={t('manager.dashboard.title')} intro={t('manager.dashboard.intro')} />
 
       <form
-        className="card card--stack"
+        className="card card--stack manager-overview__filters"
         noValidate
-        aria-label={t('manager.dashboard.filterTitle')}
+        aria-labelledby="dashboard-filter-title"
         onSubmit={(event) => {
           event.preventDefault()
           apply()
         }}
       >
+        <h2 id="dashboard-filter-title" className="card__title">{t('manager.dashboard.filterTitle')}</h2>
         <div className="filter-row">
           <div className="form-field">
             <label htmlFor="dash-from">{t('manager.dashboard.from')}</label>
@@ -80,17 +81,34 @@ export function ManagerOverviewPage() {
           const sections = dashboardSections(raw).filter((section) => !/attention/i.test(section.key))
           return (
             <>
-              <section className="card card--stack" aria-labelledby="attention-title">
+              <section className="card card--stack manager-overview__section" aria-labelledby="attention-title">
                 <h2 id="attention-title" className="card__title">{t('manager.dashboard.attentionTitle')}</h2>
                 {attention.length === 0 ? (
-                  <p className="muted">{t('manager.dashboard.attentionNone')}</p>
+                  <p className="manager-overview__attention-empty">{t('manager.dashboard.attentionNone')}</p>
                 ) : (
-                  <ul className="card--stack">
+                  <ul className="manager-attention-list">
                     {attention.map((item) => {
                       const key = `manager.dashboard.fields.${item.key}` as TranslationKey
                       const translated = t(key)
-                      const text = `${translated === key ? humanizeKey(item.key) : translated}: ${formatNumber(item.count)}`
-                      return <li key={item.key}>{item.to ? <Link to={item.to}>{text}</Link> : text}</li>
+                      const label = translated === key ? humanizeKey(item.key) : translated
+                      const count = formatNumber(item.count)
+                      const content = (
+                        <>
+                          <span className="manager-attention-list__label">{label}</span>
+                          <span className="badge badge--warning">{count}</span>
+                        </>
+                      )
+                      return (
+                        <li key={item.key} className="manager-attention-list__item">
+                          {item.to ? (
+                            <Link className="manager-attention-list__link" to={item.to} aria-label={`${label}: ${count}`}>
+                              {content}
+                            </Link>
+                          ) : (
+                            <div className="manager-attention-list__entry">{content}</div>
+                          )}
+                        </li>
+                      )
                     })}
                   </ul>
                 )}

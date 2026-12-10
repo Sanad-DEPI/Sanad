@@ -88,6 +88,7 @@ export const http = {
   post: <T>(url: string, body?: unknown) => request<T>({ method: 'POST', url, data: body }),
   put: <T>(url: string, body?: unknown) => request<T>({ method: 'PUT', url, data: body }),
   patch: <T>(url: string, body?: unknown) => request<T>({ method: 'PATCH', url, data: body }),
+  delete: <T>(url: string) => request<T>({ method: 'DELETE', url }),
   upload: <T>(url: string, form: FormData) => request<T>({ method: 'POST', url, data: form }),
 }
 
