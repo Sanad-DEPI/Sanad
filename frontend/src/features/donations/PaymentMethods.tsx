@@ -22,7 +22,7 @@ export function PaymentMethods({ onSelectionChange }: PaymentMethodsProps) {
       didInit.current = true
       onSelectionChange?.('card', true)
     }
-  }, [])
+  }, [onSelectionChange])
 
   const methods: ReadonlyArray<{ id: string; label: string; wordmark: React.ReactNode }> = [
     {
@@ -97,7 +97,7 @@ export function PaymentMethods({ onSelectionChange }: PaymentMethodsProps) {
                   {wordmark}
                 </span>
                 <span className="payment-method__name">{label}</span>
-                {!isAvailable && isSelected && (
+                {!isAvailable && (
                   <span className="payment-method__badge">{t('donation.paymentMethods.comingSoon')}</span>
                 )}
               </label>
