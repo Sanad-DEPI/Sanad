@@ -64,64 +64,89 @@ public class ScoringRuleSetServiceTests
         new() { Outcome = outcome, Comments = "مراجعة معتمدة" };
 
     [Fact]
-    public async Task Activate_RequiresAuditorReviewManagerApprovalAndConfirmation()
+    public async Task AuditorApproval_ActivatesNewVersionAndReplacesPreviousVersion()
     {
-        var created = await _service.CreateAsync(Request(), Actor);
+        var current = await _service.CreateAsync(Request(), Actor);
+        var currentActive = await _service.ReviewAsync(current.Id, Review(), "auditor-1");
+        Assert.True(currentActive!.IsActive);
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            _service.ActivateAsync(created.Id, Actor, confirmed: true));
+        var pending = await _service.CreateAsync(Request(financial: 0.40m, social: 0.20m), Actor);
+        Assert.True((await _service.GetActiveAsync())!.IsActive);
+        Assert.Equal(current.Id, (await _service.GetActiveAsync())!.Id);
 
-        // Manager approval is refused until the Auditor has accepted the version.
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            _service.ApproveAsync(created.Id, Actor));
+        var nextActive = await _service.ReviewAsync(pending.Id, Review(), "auditor-2");
 
-        var reviewed = await _service.ReviewAsync(created.Id, Review(), "auditor-1");
-        Assert.NotNull(reviewed);
-        Assert.Equal("Approved", reviewed.ReviewOutcome);
-        Assert.Equal("auditor-1", reviewed.ReviewedById);
-        Assert.Equal("مراجعة معتمدة", reviewed.ReviewComments);
-
-        // Reviewed but not approved: still refused.
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            _service.ActivateAsync(created.Id, Actor, confirmed: true));
-
-        await _service.ApproveAsync(created.Id, Actor);
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            _service.ActivateAsync(created.Id, Actor, confirmed: false));
-
-        var active = await _service.ActivateAsync(created.Id, Actor, confirmed: true);
-
-        Assert.NotNull(active);
-        Assert.True(active.IsActive);
-        Assert.Equal(Actor, active.ApprovedById);
-        Assert.Equal(Actor, active.ActivatedById);
+        Assert.NotNull(nextActive);
+        Assert.True(nextActive!.IsActive);
+        Assert.Equal("auditor-2", nextActive.ActivatedById);
+        Assert.Null(nextActive.ApprovedAt);
+        Assert.Equal(pending.Id, (await _service.GetActiveAsync())!.Id);
+        Assert.False(_repository.Items.Single(item => item.Id == current.Id).IsActive);
+        Assert.NotNull(_repository.Items.Single(item => item.Id == current.Id).ActivatedAt);
     }
 
     [Fact]
-    public async Task Activate_RequiresApprovalToBeASeparateAction()
+    public async Task AuditorRejection_LeavesCurrentActiveVersionUnchanged()
     {
-        var created = await _service.CreateAsync(Request(), Actor);
-        await _service.ReviewAsync(created.Id, Review(), "auditor-1");
+        var current = await _service.CreateAsync(Request(), Actor);
+        await _service.ReviewAsync(current.Id, Review(), "auditor-1");
+        var pending = await _service.CreateAsync(Request(financial: 0.40m, social: 0.20m), Actor);
+        var rejected = await _service.ReviewAsync(pending.Id, Review("Rejected"), "auditor-2");
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            _service.ActivateAsync(created.Id, Actor, confirmed: true));
+        Assert.False(rejected!.IsActive);
+        Assert.Null(rejected.ActivatedAt);
+        Assert.Equal(current.Id, (await _service.GetActiveAsync())!.Id);
     }
 
     [Fact]
-    public async Task AuditorRejection_BlocksApproval()
+    public async Task ReconfirmingLegacyAuditorApproval_ActivatesPreviouslyApprovedVersion()
     {
         var created = await _service.CreateAsync(Request(), Actor);
-        await _service.ReviewAsync(created.Id, Review("Rejected"), "auditor-1");
+        var legacy = _repository.Items.Single(item => item.Id == created.Id);
+        legacy.ReviewedById = "auditor-1";
+        legacy.ReviewedAt = DateTime.UtcNow.AddMinutes(-1);
+        legacy.ReviewOutcome = "Approved";
+        legacy.ReviewComments = "مراجعة سابقة";
+        legacy.ApprovedById = "manager-1";
+        legacy.ApprovedAt = DateTime.UtcNow;
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            _service.ApproveAsync(created.Id, Actor));
+        var activated = await _service.ReviewAsync(created.Id, Review(), "auditor-2");
+
+        Assert.True(activated!.IsActive);
+        Assert.Equal("auditor-2", activated.ReviewedById);
+        Assert.Equal("auditor-2", activated.ActivatedById);
+        Assert.Equal(activated.ReviewedAt, activated.ActivatedAt);
+    }
+
+    [Fact]
+    public async Task AuditorCanRejectLegacyApprovedVersionWithoutChangingCurrentActiveVersion()
+    {
+        var current = await _service.CreateAsync(Request(), Actor);
+        await _service.ReviewAsync(current.Id, Review(), "auditor-1");
+        var created = await _service.CreateAsync(Request(financial: 0.40m, social: 0.20m), Actor);
+        var legacy = _repository.Items.Single(item => item.Id == created.Id);
+        legacy.ReviewedById = "legacy-auditor";
+        legacy.ReviewedAt = DateTime.UtcNow.AddMinutes(-1);
+        legacy.ReviewOutcome = "Approved";
+        legacy.ReviewComments = "مراجعة سابقة";
+        legacy.ApprovedById = "manager-1";
+        legacy.ApprovedAt = DateTime.UtcNow;
+
+        var rejected = await _service.ReviewAsync(created.Id, Review("Rejected"), "auditor-2");
+
+        Assert.Equal("Rejected", rejected!.ReviewOutcome);
+        Assert.Equal("auditor-2", rejected.ReviewedById);
+        Assert.Equal("مراجعة معتمدة", rejected.ReviewComments);
+        Assert.False(rejected.IsActive);
+        Assert.Null(rejected.ActivatedAt);
+        Assert.Equal(current.Id, (await _service.GetActiveAsync())!.Id);
     }
 
     [Fact]
     public async Task ManagerEditOfDraft_ClearsEarlierReview()
     {
         var created = await _service.CreateAsync(Request(), Actor);
-        await _service.ReviewAsync(created.Id, Review(), "auditor-1");
+        await _service.ReviewAsync(created.Id, Review("Rejected"), "auditor-1");
 
         var updated = await _service.UpdateDraftAsync(
             created.Id,
@@ -142,7 +167,8 @@ public class ScoringRuleSetServiceTests
         Assert.Null(updated.ReviewedAt);
         Assert.Null(updated.ReviewOutcome);
         Assert.Equal(0.40m, updated.WeightFinancial);
-        await Assert.ThrowsAsync<ArgumentException>(() => _service.ApproveAsync(created.Id, Actor));
+        var reviewed = await _service.ReviewAsync(created.Id, Review(), "auditor-2");
+        Assert.True(reviewed!.IsActive);
     }
 
     [Fact]

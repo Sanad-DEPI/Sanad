@@ -20,6 +20,7 @@ public static class AuditActions
 
     // Module 2: documents, needs, and scoring rules.
     public const string DocumentUploaded = "DocumentUploaded";
+    public const string DocumentDeleted = "DocumentDeleted";
     public const string DocumentVerified = "DocumentVerified";
     public const string DocumentRejected = "DocumentRejected";
     public const string DocumentMetadataViewed = "DocumentMetadataViewed";

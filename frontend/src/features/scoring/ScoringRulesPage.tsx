@@ -7,8 +7,6 @@ import { LoadingIndicator } from '../../components/LoadingIndicator'
 import { useAuth } from '../auth/authContext'
 import { getApiErrorMessage } from '../../services/errors'
 import {
-  activateRuleSet,
-  approveRuleSet,
   createRuleSet,
   listRuleSets,
   reviewRuleSet,
@@ -78,10 +76,10 @@ function validate(form: FormState): FormErrors {
 
 function statusText(item: ScoringRuleSet): string {
   if (item.isActive) return 'نشط'
-  if (item.approvedAt) return 'معتمد بانتظار التفعيل'
+  if (item.activatedAt) return 'إصدار سابق'
   if (item.reviewOutcome === ScoringReviewOutcome.Rejected) return 'مرفوض من المدقق'
-  if (item.reviewOutcome === ScoringReviewOutcome.Approved) return 'مراجَع بانتظار الاعتماد'
-  return 'مسودة بانتظار المراجعة'
+  if (item.reviewOutcome === ScoringReviewOutcome.Approved) return 'مقبولة — يلزم تأكيد تفعيلها'
+  return 'بانتظار مراجعة المدقق'
 }
 
 export function ScoringRulesPage() {
@@ -144,7 +142,7 @@ export function ScoringRulesPage() {
         pointTablesJson: form.pointTablesJson,
       })
       setSuccessMessage(
-        `تم حفظ الإصدار رقم ${created.version} كمسودة. يلزمه مراجعة المدقق ثم اعتماد المدير قبل التفعيل.`,
+        `تم حفظ الإصدار رقم ${created.version} كمسودة. الإصدار النشط الحالي مستمر حتى موافقة المدقق على الإصدار الجديد.`,
       )
       await loadRuleSets()
     } catch (reason: unknown) {
@@ -187,8 +185,8 @@ export function ScoringRulesPage() {
       <div className="page-heading">
         <h1>قواعد التقييم</h1>
         <p className="muted">
-          المسار المعتمد: مسودة من المدير ← مراجعة المدقق ← اعتماد المدير ← تفعيل المدير. لا يمكن التفعيل قبل
-          إتمام المراجعة والاعتماد، ويبقى إصدار واحد نشطاً فقط مع حفظ سجل الإصدارات.
+          ينشئ المدير إصدارًا جديدًا، ثم يراجعه المدقق. عند الموافقة يصبح الإصدار الجديد نشطًا تلقائيًا،
+          ويظل الإصدار الحالي نشطًا حتى ذلك الوقت.
         </p>
       </div>
 
@@ -254,17 +252,16 @@ export function ScoringRulesPage() {
                   <th>تعليم</th>
                   <th>حد الفقر</th>
                   <th>المراجعة</th>
-                  <th>الاعتماد</th>
                   <th>الحالة</th>
                   <th>الإجراءات</th>
                 </tr>
               </thead>
               <tbody>
                 {ruleSets.map((item) => {
-                  const awaitingReview = !item.reviewOutcome && !item.approvedAt && !item.isActive
-                  const awaitingApproval =
-                    item.reviewOutcome === ScoringReviewOutcome.Approved && !item.approvedAt
-                  const awaitingActivation = !item.isActive && Boolean(item.approvedAt)
+                  const awaitingReview =
+                    !item.isActive &&
+                    !item.activatedAt &&
+                    (!item.reviewedAt || item.reviewOutcome === ScoringReviewOutcome.Approved)
 
                   return (
                     <tr key={item.id}>
@@ -282,7 +279,6 @@ export function ScoringRulesPage() {
                           : 'بانتظار المراجعة'}
                         {item.reviewComments && <div className="muted">{item.reviewComments}</div>}
                       </td>
-                      <td>{item.approvedAt ? new Date(item.approvedAt).toLocaleString('ar-EG') : 'بانتظار الاعتماد'}</td>
                       <td>{statusText(item)}</td>
                       <td>
                         {isAuditor && awaitingReview && (
@@ -294,46 +290,15 @@ export function ScoringRulesPage() {
                             >
                               اعتماد المراجعة
                             </Button>{' '}
-                            <Button
+                            {!item.reviewedAt && <Button
                               size="sm"
                               variant="ghost"
                               disabled={pendingAction !== ''}
                               onClick={() => review(item, ScoringReviewOutcome.Rejected)}
                             >
                               رفض المراجعة
-                            </Button>
+                            </Button>}
                           </>
-                        )}
-                        {isManager && awaitingApproval && (
-                          <Button
-                            size="sm"
-                            disabled={pendingAction !== ''}
-                            onClick={() =>
-                              void runAction(
-                                `approve-${item.id}`,
-                                () => approveRuleSet(item.id),
-                                'تم اعتماد قواعد التقييم',
-                              )
-                            }
-                          >
-                            اعتماد المدير
-                          </Button>
-                        )}
-                        {isManager && awaitingActivation && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={pendingAction !== ''}
-                            onClick={() =>
-                              void runAction(
-                                `activate-${item.id}`,
-                                () => activateRuleSet(item.id),
-                                'تم تفعيل قواعد التقييم',
-                              )
-                            }
-                          >
-                            تفعيل
-                          </Button>
                         )}
                         {awaitingReview && isManager && !isAuditor && (
                           <span className="muted">بانتظار مراجعة المدقق</span>

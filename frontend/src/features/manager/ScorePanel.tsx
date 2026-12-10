@@ -33,7 +33,12 @@ export function ScorePanel({ caseId }: { caseId: string }) {
       setNotice(t('manager.score.calculated'))
       state.reload()
     } catch (failure) {
-      setError(toApiError(failure).message || t('common.loadFailed'))
+      const message = toApiError(failure).message
+      setError(
+        message === 'There is no active scoring rule set.' || message === 'No active scoring rule set.'
+          ? t('manager.score.noActiveRules')
+          : message || t('common.loadFailed'),
+      )
     } finally {
       setBusy(false)
     }

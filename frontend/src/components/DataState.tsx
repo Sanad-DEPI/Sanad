@@ -28,6 +28,6 @@ export function DataState<T>({ state, isEmpty, emptyText, children }: Props<T>) 
     )
   }
   if (state.data === null) return null
-  if (isEmpty?.(state.data)) return <p className="muted state-block">{emptyText ?? t('common.empty')}</p>
+  if (isEmpty?.(state.data)) return <p className="muted state-block state-block--empty">{emptyText ?? t('common.empty')}</p>
   return <>{children(state.data)}</>
 }

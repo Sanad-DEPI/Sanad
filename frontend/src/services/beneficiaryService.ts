@@ -1,6 +1,6 @@
 import { downloadBlob, http } from './api'
 import { familyBody, memberBody, type HeadValues, type MemberValues } from '../lib/familyForm'
-import { surveyToBody, type SurveyValues } from '../lib/survey'
+import { surveyRequestBody, type SurveyValues } from '../lib/survey'
 import {
   normalizeCase,
   normalizeCaseDetail,
@@ -47,13 +47,13 @@ export async function getCase(caseId: string): Promise<CaseDetail> {
   return normalizeCaseDetail(await http.get(`/cases/${caseId}`))
 }
 
-/** Request body is the flat survey (field names from the brief); wrapping is UNVERIFIED. */
+/** Creates a draft with the backend's wrapped survey request body. */
 export async function createCase(values: SurveyValues): Promise<CaseDetail> {
-  return normalizeCaseDetail(await http.post('/cases', surveyToBody(values)))
+  return normalizeCaseDetail(await http.post('/cases', surveyRequestBody(values)))
 }
 
 export async function updateSurvey(caseId: string, values: SurveyValues): Promise<CaseDetail> {
-  return normalizeCaseDetail(await http.put(`/cases/${caseId}/survey`, surveyToBody(values)))
+  return normalizeCaseDetail(await http.put(`/cases/${caseId}/survey`, surveyRequestBody(values)))
 }
 
 export async function submitCase(caseId: string): Promise<CaseDetail> {
@@ -89,6 +89,10 @@ export async function uploadDocument(caseId: string, input: UploadInput): Promis
   if (input.familyMemberId) form.append('familyMemberId', input.familyMemberId)
   if (input.replacesDocumentId) form.append('replacesDocumentId', input.replacesDocumentId)
   return normalizeDocument(await http.upload(`/documents/cases/${caseId}`, form))
+}
+
+export async function deleteDocument(documentId: string): Promise<void> {
+  await http.delete<boolean>(`/documents/${documentId}`)
 }
 
 export function downloadDocument(documentId: string) {

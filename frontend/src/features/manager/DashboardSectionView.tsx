@@ -20,6 +20,11 @@ function useDashboardDisplay() {
         : formatNumber(raw)
     }
     if (looksLikeDate(raw)) return formatDate(raw, { dateStyle: 'medium' })
+    if (key === 'status') {
+      const statusKey = `workflowStatus.${raw.charAt(0).toLowerCase()}${raw.slice(1)}` as TranslationKey
+      const translated = t(statusKey)
+      return translated === statusKey ? raw : translated
+    }
     return raw
   }
   return { label, value, t }
@@ -35,12 +40,12 @@ export function DashboardSectionView({ section }: { section: DashboardSection })
   const title = translated === titleKey ? humanizeKey(section.key) : translated
 
   return (
-    <section className="card card--stack" aria-labelledby={headingId}>
+    <section className="card card--stack manager-overview__section" aria-labelledby={headingId}>
       <h2 id={headingId} className="card__title">{title}</h2>
       {section.fields.length > 0 && (
         <dl className="summary-grid">
           {section.fields.map((field) => (
-            <div key={field.key}>
+            <div key={field.key} className="summary-grid__item">
               <dt className="muted">{label(field.key)}</dt>
               <dd className="summary-grid__value">{value(field.key, field.value)}</dd>
             </div>

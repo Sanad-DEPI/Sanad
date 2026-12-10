@@ -53,6 +53,47 @@ describe('ManagerOverviewPage', () => {
     expect(await screen.findByText('Nothing needs your attention right now.')).toBeInTheDocument()
   })
 
+  it('translates known summary labels when Arabic is selected', async () => {
+    setLanguage('ar')
+    vi.spyOn(manager, 'getDashboard').mockResolvedValue({
+      totalFamilies: 12,
+      activeFamilies: 9,
+      totalCases: 7,
+      casesAwaitingReview: 3,
+      generatedAtUtc: '2026-12-09T00:00:00Z',
+    })
+    renderPage()
+
+    expect(await screen.findByText('إجمالي الأسر')).toBeInTheDocument()
+    expect(screen.getByText('حالات بانتظار المراجعة')).toBeInTheDocument()
+    expect(screen.queryByText('Total families')).not.toBeInTheDocument()
+  })
+
+  it('translates dashboard detail fields, section names, and case statuses', async () => {
+    setLanguage('ar')
+    vi.spyOn(manager, 'getDashboard').mockResolvedValue({
+      casesByStatus: [{ status: 'PendingReview', count: 2 }],
+      documents: { totalCount: 3, pendingReviewCount: 1, verifiedCount: 1, rejectedCount: 1 },
+      notifications: { queuedCount: 1, sentCount: 1, failedCount: 1 },
+      operational: {
+        pendingCaseReviews: 1,
+        pendingDocumentReviews: 1,
+        pendingNeedsCount: 1,
+        pendingPayoutApprovals: 1,
+        payoutsRequiringReconciliation: 1,
+        failedNotifications: 1,
+      },
+    })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'ملخص التشغيل' })).toBeInTheDocument()
+    expect(screen.getByText('مستندات مرفوضة')).toBeInTheDocument()
+    expect(screen.getByText('إشعارات تم إرسالها')).toBeInTheDocument()
+    expect(screen.getByText('طلبات صرف بانتظار الاعتماد')).toBeInTheDocument()
+    expect(screen.getByText('قيد المراجعة')).toBeInTheDocument()
+    expect(screen.queryByText('Rejected count')).not.toBeInTheDocument()
+  })
+
   it('sends the chosen period as UTC, with the end day included', async () => {
     const get = vi.spyOn(manager, 'getDashboard').mockResolvedValue(dashboard)
     renderPage()

@@ -76,9 +76,11 @@ export function NotificationsPage() {
       {notice && <Alert variant="success">{notice}</Alert>}
       {error && <Alert variant="error">{error}</Alert>}
 
-      <div className="filter-row" role="group" aria-label={t('notifications.filter')}>
-        <Button size="sm" variant={unreadOnly ? 'secondary' : 'primary'} aria-pressed={!unreadOnly} onClick={() => changeFilter(false)}>{t('common.all')}</Button>
-        <Button size="sm" variant={unreadOnly ? 'primary' : 'secondary'} aria-pressed={unreadOnly} onClick={() => changeFilter(true)}>{t('notifications.unreadOnly')}</Button>
+      <div className="card notifications-page__filters">
+        <div className="filter-row" role="group" aria-label={t('notifications.filter')}>
+          <Button size="sm" variant={unreadOnly ? 'secondary' : 'primary'} aria-pressed={!unreadOnly} onClick={() => changeFilter(false)}>{t('common.all')}</Button>
+          <Button size="sm" variant={unreadOnly ? 'primary' : 'secondary'} aria-pressed={unreadOnly} onClick={() => changeFilter(true)}>{t('notifications.unreadOnly')}</Button>
+        </div>
       </div>
 
       <DataState

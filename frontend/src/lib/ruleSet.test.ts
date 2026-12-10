@@ -53,9 +53,9 @@ describe('rule set form', () => {
     expect(parseDecimal('')).toBeNull()
   })
 
-  it('sends numbers and the JSON text under the brief\'s field names', () => {
+  it('sends numbers and the JSON text under the backend request field names', () => {
     expect(ruleToBody({ ...valid, pointTablesJson: ' {"a":1} ' })).toEqual({
-      financialWeight: 40, socialWeight: 30, healthWeight: 20, educationWeight: 10,
+      weightFinancial: 40, weightSocial: 30, weightHealth: 20, weightEducation: 10,
       povertyThreshold: 3500, waitLambda: 0.05, waitMaxDays: 180, pointTablesJson: '{"a":1}',
     })
   })
@@ -67,26 +67,28 @@ describe('rule set form', () => {
 
 describe('rule set actions by role', () => {
   it('lets the Auditor review a draft and nothing else', () => {
-    expect(ruleActions('Auditor', base)).toEqual({ edit: false, review: true, approve: false, activate: false, approveWithoutReview: false })
+    expect(ruleActions('Auditor', base)).toEqual({ edit: false, review: true, reject: true })
     expect(ruleActions('Auditor', { ...base, status: 'Active' }).review).toBe(false)
   })
 
-  it('lets the Manager edit and approve a draft but never review', () => {
+  it('lets the Manager edit a draft but never review or activate it', () => {
     const actions = ruleActions('Manager', base)
     expect(actions.edit).toBe(true)
-    expect(actions.approve).toBe(true)
     expect(actions.review).toBe(false)
-    expect(actions.activate).toBe(false)
   })
 
-  it('warns when approving before the Auditor approved, and hides approval after a rejection', () => {
-    expect(ruleActions('Manager', base).approveWithoutReview).toBe(true)
-    expect(ruleActions('Manager', { ...base, reviewOutcome: 'Approved' }).approveWithoutReview).toBe(false)
-    expect(ruleActions('Manager', { ...base, reviewOutcome: 'Rejected' }).approve).toBe(false)
+  it('lets the Manager edit a rejected rule set so it can be resubmitted', () => {
+    expect(ruleActions('Manager', { ...base, status: 'Rejected', reviewOutcome: 'Rejected' }).edit).toBe(true)
+    expect(ruleActions('Auditor', { ...base, status: 'Rejected', reviewOutcome: 'Rejected' }).review).toBe(false)
   })
 
-  it('offers activation only once approved, and nothing once active', () => {
-    expect(ruleActions('Manager', { ...base, status: 'Approved' })).toMatchObject({ edit: false, approve: false, activate: true })
-    expect(ruleActions('Manager', { ...base, status: 'Active' })).toMatchObject({ edit: false, approve: false, activate: false })
+  it('lets the Auditor approve or reject a legacy approved version', () => {
+    expect(ruleActions('Auditor', { ...base, status: 'PendingActivation', reviewOutcome: 'Approved' }))
+      .toEqual({ edit: false, review: true, reject: true })
+  })
+
+  it('does not offer actions on active or previous versions', () => {
+    expect(ruleActions('Manager', { ...base, status: 'Active' }).edit).toBe(false)
+    expect(ruleActions('Auditor', { ...base, status: 'Previous' }).review).toBe(false)
   })
 })

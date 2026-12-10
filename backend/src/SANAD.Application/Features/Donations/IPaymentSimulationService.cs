@@ -7,4 +7,10 @@ public interface IPaymentSimulationService
         string gatewayRef,
         bool succeeded,
         CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<WebhookOutcome>> SimulateGuestAsync(
+        string gatewayRef,
+        string receiptToken,
+        bool succeeded,
+        CancellationToken cancellationToken = default);
 }

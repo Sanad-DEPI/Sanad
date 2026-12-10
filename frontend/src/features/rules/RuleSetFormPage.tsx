@@ -8,7 +8,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { useTranslation } from '../../i18n/languageContext'
 import type { TranslationKey } from '../../i18n/translations/types'
 import {
-  acceptedWeightTotals, emptyRule, numberNames, ruleToValues, validateRule, weightNames, weightTotal,
+  acceptedWeightTotals, emptyRule, numberNames, ruleActions, ruleToValues, validateRule, weightNames, weightTotal,
   type RuleErrors, type RuleValues,
 } from '../../lib/ruleSet'
 import { useAsync } from '../../lib/useAsync'
@@ -94,7 +94,7 @@ function RuleForm({ initial, existing }: { initial: RuleValues; existing: RuleSe
   )
 }
 
-/** Manager only: create a draft (`/scoring-rules/new`) or edit one (`/scoring-rules/:id/edit`). Only drafts can be edited. */
+/** Manager only: create a draft or edit a pending/rejected version. */
 export function RuleSetFormPage() {
   const { ruleSetId } = useParams()
   const { t } = useTranslation()
@@ -113,7 +113,7 @@ export function RuleSetFormPage() {
         <DataState state={state}>
           {({ ruleSet: existing }) => {
             if (existing === null) return <p className="muted state-block">{t('rules.detail.notFound')}</p>
-            if ((existing.status ?? '').toLowerCase() !== 'draft') return <Alert variant="info">{t('rules.form.notDraft')}</Alert>
+            if (!ruleActions('Manager', existing).edit) return <Alert variant="info">{t('rules.form.notDraft')}</Alert>
             return <RuleForm initial={ruleToValues(existing)} existing={existing} />
           }}
         </DataState>

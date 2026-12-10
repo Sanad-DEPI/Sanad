@@ -20,6 +20,20 @@ export function FamilyPage() {
   const [added, setAdded] = useState(false)
   const [saving, setSaving] = useState(false)
 
+  function updateMember(field: MemberField, value: string | boolean) {
+    setValues((member) => {
+      switch (field) {
+        case 'fullName': return { ...member, fullName: String(value) }
+        case 'nationalId': return { ...member, nationalId: String(value) }
+        case 'relationship': return { ...member, relationship: String(value) }
+        case 'dateOfBirth': return { ...member, dateOfBirth: String(value) }
+        case 'gender': return { ...member, gender: String(value) }
+        case 'isProvider': return { ...member, isProvider: Boolean(value) }
+        case 'isHouseholdHead': return { ...member, isHouseholdHead: Boolean(value) }
+      }
+    })
+  }
+
   async function handleAdd(event: FormEvent) {
     event.preventDefault()
     if (saving) return
@@ -55,9 +69,9 @@ export function FamilyPage() {
               {!family.isActive && <Alert variant="info">{t('family.page.deactivatedNote')}</Alert>}
               <dl className="detail-list">
                 {family.headFullName && (<><dt>{t('family.fields.headFullName')}</dt><dd>{family.headFullName}</dd></>)}
-                {family.nationalId && (<><dt>{t('family.fields.nationalId')}</dt><dd>{family.nationalId}</dd></>)}
                 {family.phoneNumber && (<><dt>{t('family.fields.phoneNumber')}</dt><dd>{family.phoneNumber}</dd></>)}
                 {family.address && (<><dt>{t('family.fields.address')}</dt><dd>{family.address}</dd></>)}
+                {family.governorate && (<><dt>{t('family.fields.governorate')}</dt><dd>{family.governorate}</dd></>)}
               </dl>
             </section>
 
@@ -93,7 +107,7 @@ export function FamilyPage() {
               <h2 className="card__title">{t('family.page.addMember')}</h2>
               {formError && <Alert variant="error">{formError}</Alert>}
               {added && <Alert variant="success">{t('family.page.memberAdded')}</Alert>}
-              <MemberFields idPrefix="new-member" values={values} errors={errors} onChange={(field, value) => setValues((v) => ({ ...v, [field]: value }))} />
+              <MemberFields idPrefix="new-member" values={values} errors={errors} onChange={updateMember} />
               <div>
                 <Button type="submit" disabled={saving}>{saving ? t('family.page.saving') : t('family.page.saveMember')}</Button>
               </div>

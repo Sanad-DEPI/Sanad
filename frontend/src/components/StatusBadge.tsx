@@ -11,11 +11,14 @@ const known: Record<string, { key: TranslationKey; tone: 'success' | 'warning' |
   // Case and document workflow states (beneficiary and staff pages).
   draft: { key: 'workflowStatus.draft', tone: 'neutral' },
   pendingreview: { key: 'workflowStatus.pendingReview', tone: 'warning' },
+  pendingactivation: { key: 'workflowStatus.pendingActivation', tone: 'warning' },
   approved: { key: 'workflowStatus.approved', tone: 'success' },
   rejected: { key: 'workflowStatus.rejected', tone: 'danger' },
   withdrawn: { key: 'workflowStatus.withdrawn', tone: 'neutral' },
   verified: { key: 'workflowStatus.verified', tone: 'success' },
   active: { key: 'workflowStatus.active', tone: 'success' },
+  previous: { key: 'workflowStatus.previous', tone: 'neutral' },
+  needsgovernance: { key: 'workflowStatus.needsGovernance', tone: 'warning' },
   // Payout workflow (UNVERIFIED names, see lib/payout.ts).
   requested: { key: 'workflowStatus.requested', tone: 'warning' },
   authorized: { key: 'workflowStatus.authorized', tone: 'warning' },

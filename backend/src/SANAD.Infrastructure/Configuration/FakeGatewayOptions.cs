@@ -6,5 +6,5 @@ public sealed class FakeGatewayOptions
 
     public string WebhookSecret { get; set; } = string.Empty;
 
-    public string PaymentBaseUrl { get; set; } = "http://localhost:5173/payments/fake";
+    public string PaymentBaseUrl { get; set; } = "http://localhost:5174/payments/fake";
 }

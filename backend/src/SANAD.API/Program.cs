@@ -232,7 +232,7 @@ builder.Services.AddSingleton<SANAD.Application.Features.Documents.IFileStorage>
 builder.Services.AddDonationsModule(builder.Configuration, builder.Environment);
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-                     ?? ["http://localhost:5173"];
+                     ?? ["http://localhost:5173", "http://localhost:5174"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
     .WithOrigins(allowedOrigins)
     .AllowAnyHeader()

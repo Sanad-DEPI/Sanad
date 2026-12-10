@@ -32,21 +32,3 @@ export async function reviewRuleSet(
   }
   return data.data
 }
-
-export async function approveRuleSet(id: string): Promise<ScoringRuleSet> {
-  const { data } = await api.post<ApiResponse<ScoringRuleSet>>(`/scoring/rule-sets/${id}/approve`)
-  if (!data.succeeded || !data.data) {
-    throw new Error(data.message ?? 'تعذر اعتماد قواعد التقييم.')
-  }
-  return data.data
-}
-
-export async function activateRuleSet(id: string): Promise<ScoringRuleSet> {
-  const { data } = await api.post<ApiResponse<ScoringRuleSet>>(`/scoring/rule-sets/${id}/activate`, {
-    confirmActivation: true,
-  })
-  if (!data.succeeded || !data.data) {
-    throw new Error(data.message ?? 'تعذر تفعيل قواعد التقييم.')
-  }
-  return data.data
-}

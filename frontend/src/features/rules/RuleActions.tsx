@@ -5,9 +5,9 @@ import { ConfirmPanel } from '../../components/ConfirmPanel'
 import { useTranslation } from '../../i18n/languageContext'
 import { reviewOutcomes, type ReviewOutcome, type RuleActions as Allowed } from '../../lib/ruleSet'
 import { toApiError } from '../../services/errors'
-import { activateRuleSet, approveRuleSet, reviewRuleSet } from '../../services/rulesService'
+import { reviewRuleSet } from '../../services/rulesService'
 
-type Pending = 'approve' | 'activate' | ReviewOutcome | null
+type Pending = ReviewOutcome | null
 
 interface Props {
   ruleSetId: string
@@ -16,9 +16,7 @@ interface Props {
 }
 
 /**
- * Workflow actions for one rule set. Each consequential action asks for confirmation and locks
- * while it runs; once an action succeeds the page reloads and the state decides what is offered
- * next, so the same action is not offered twice. Auditors only ever get the review actions.
+ * Auditor review actions. Approval activates the new version and replaces the previous active one.
  */
 export function RuleActions({ ruleSetId, allowed, onDone }: Props) {
   const { t } = useTranslation()
@@ -43,21 +41,18 @@ export function RuleActions({ ruleSetId, allowed, onDone }: Props) {
     }
   }
 
-  if (!allowed.review && !allowed.approve && !allowed.activate) return null
+  if (!allowed.review) return null
 
   return (
     <section className="card card--stack" aria-labelledby="rule-actions">
       <h2 id="rule-actions" className="card__title">{t('rules.actions.title')}</h2>
       {notice && <Alert variant="success">{notice}</Alert>}
       {error && <Alert variant="error">{error}</Alert>}
-      {allowed.approveWithoutReview && <Alert variant="info">{t('rules.actions.noReviewYet')}</Alert>}
-
       {pending === reviewOutcomes.approve && (
         <ConfirmPanel
           title={t('rules.review.approveTitle')}
           message={t('rules.review.approveMessage')}
-          commentLabel={t('rules.review.optionalComment')}
-          commentOptional
+          commentLabel={t('rules.review.comment')}
           confirmLabel={t('rules.review.approve')}
           busy={busy}
           onConfirm={(comment) => void run(() => reviewRuleSet(ruleSetId, reviewOutcomes.approve, comment), t('rules.review.done'))}
@@ -75,37 +70,10 @@ export function RuleActions({ ruleSetId, allowed, onDone }: Props) {
           onCancel={() => setPending(null)}
         />
       )}
-      {pending === 'approve' && (
-        <ConfirmPanel
-          title={t('rules.actions.approveTitle')}
-          message={t('rules.actions.approveMessage')}
-          confirmLabel={t('rules.actions.approve')}
-          busy={busy}
-          onConfirm={() => void run(() => approveRuleSet(ruleSetId), t('rules.actions.approved'))}
-          onCancel={() => setPending(null)}
-        />
-      )}
-      {pending === 'activate' && (
-        <ConfirmPanel
-          title={t('rules.actions.activateTitle')}
-          message={t('rules.actions.activateMessage')}
-          confirmLabel={t('rules.actions.activate')}
-          busy={busy}
-          onConfirm={() => void run(() => activateRuleSet(ruleSetId), t('rules.actions.activated'))}
-          onCancel={() => setPending(null)}
-        />
-      )}
-
       {pending === null && (
         <div className="filter-row">
-          {allowed.review && (
-            <>
-              <Button onClick={() => setPending(reviewOutcomes.approve)}>{t('rules.review.approve')}</Button>
-              <Button variant="secondary" onClick={() => setPending(reviewOutcomes.reject)}>{t('rules.review.reject')}</Button>
-            </>
-          )}
-          {allowed.approve && <Button onClick={() => setPending('approve')}>{t('rules.actions.approve')}</Button>}
-          {allowed.activate && <Button variant="accent" onClick={() => setPending('activate')}>{t('rules.actions.activate')}</Button>}
+          {allowed.review && <Button onClick={() => setPending(reviewOutcomes.approve)}>{t('rules.review.approve')}</Button>}
+          {allowed.reject && <Button variant="secondary" onClick={() => setPending(reviewOutcomes.reject)}>{t('rules.review.reject')}</Button>}
         </div>
       )}
     </section>

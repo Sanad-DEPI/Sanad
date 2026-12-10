@@ -13,7 +13,7 @@ import { RuleSetFormPage } from './RuleSetFormPage'
 import { RuleSetsPage } from './RuleSetsPage'
 
 const draft: RuleSet = {
-  id: 'r1', name: null, version: 2, status: 'Draft', reviewOutcome: null, reviewComment: null,
+  id: 'r1', name: null, version: 2, status: 'PendingReview', reviewOutcome: null, reviewComment: null,
   financialWeight: 40, socialWeight: 30, healthWeight: 20, educationWeight: 10,
   povertyThreshold: 3500, waitLambda: 0.05, waitMaxDays: 180, pointTablesJson: '{"a":1}', extras: [],
 }
@@ -50,12 +50,20 @@ describe('scoring rule pages', () => {
   })
 
   it('lists rule sets with the active one on top; only the Manager can start a draft', async () => {
-    vi.spyOn(rules, 'listRuleSets').mockResolvedValue([draft, { ...draft, id: 'r0', version: 1, status: 'Active' }])
+    vi.spyOn(rules, 'listRuleSets').mockResolvedValue([
+      draft,
+      { ...draft, id: 'r0', version: 1, status: 'Active' },
+      { ...draft, id: 'r-1', version: 1, status: 'Previous' },
+      { ...draft, id: 'r-2', version: 1, status: 'PendingActivation', reviewOutcome: 'Approved' },
+    ])
     vi.spyOn(rules, 'getActiveRuleSet').mockResolvedValue({ ruleSet: { ...draft, id: 'r0', version: 1, status: 'Active' } })
     renderAt('/scoring-rules', 'Manager')
     expect(await screen.findByRole('link', { name: 'New draft' })).toHaveAttribute('href', '/scoring-rules/new')
     expect((await screen.findAllByRole('link', { name: 'Version 1' })).length).toBeGreaterThan(0)
     expect(await screen.findByRole('link', { name: 'Version 2' })).toHaveAttribute('href', '/scoring-rules/r1')
+    expect(await screen.findByText('Pending review')).toBeInTheDocument()
+    expect(screen.getByText('Previous version')).toBeInTheDocument()
+    expect(screen.getByText('Approved — activation needs confirmation')).toBeInTheDocument()
   })
 
   it('shows the Auditor no New draft link', async () => {
@@ -76,6 +84,19 @@ describe('scoring rule pages', () => {
     expect(screen.queryByRole('link', { name: 'Edit draft' })).not.toBeInTheDocument()
   })
 
+  it('lets the Auditor approve or reject a previously accepted version that was not activated', async () => {
+    vi.spyOn(rules, 'findRuleSet').mockResolvedValue({
+      ruleSet: { ...draft, status: 'PendingActivation', reviewOutcome: 'Approved' },
+    })
+    const review = vi.spyOn(rules, 'reviewRuleSet').mockResolvedValue(draft)
+    renderAt('/scoring-rules/r1', 'Auditor')
+    expect(await screen.findByRole('button', { name: 'Review: approve' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Review: reject' }))
+    await userEvent.type(screen.getByLabelText('Reason for rejecting'), 'The proposed rules need correction.')
+    await userEvent.click(screen.getByRole('button', { name: 'Review: reject' }))
+    expect(review).toHaveBeenCalledWith('r1', 'Rejected', 'The proposed rules need correction.')
+  })
+
   it('needs a comment to reject in review, then sends the outcome once', async () => {
     vi.spyOn(rules, 'findRuleSet').mockResolvedValue({ ruleSet: draft })
     const review = vi.spyOn(rules, 'reviewRuleSet').mockResolvedValue(draft)
@@ -90,50 +111,39 @@ describe('scoring rule pages', () => {
     expect(await screen.findByText('Your review is recorded.')).toBeInTheDocument()
   })
 
-  it('lets the Auditor approve in review without a comment', async () => {
+  it('requires a review comment and records approval to activate the new version', async () => {
     vi.spyOn(rules, 'findRuleSet').mockResolvedValue({ ruleSet: draft })
     const review = vi.spyOn(rules, 'reviewRuleSet').mockResolvedValue(draft)
     renderAt('/scoring-rules/r1', 'Auditor')
     await userEvent.click(await screen.findByRole('button', { name: 'Review: approve' }))
     await userEvent.click(screen.getByRole('button', { name: 'Review: approve' }))
-    expect(review).toHaveBeenCalledWith('r1', 'Approved', '')
+    expect(review).not.toHaveBeenCalled()
+    await userEvent.type(screen.getByLabelText('Review comment (required)'), 'Checked scoring weights.')
+    await userEvent.click(screen.getByRole('button', { name: 'Review: approve' }))
+    expect(review).toHaveBeenCalledWith('r1', 'Approved', 'Checked scoring weights.')
   })
 
-  it('gives the Manager edit and approve on a draft, with a warning when no review is on record', async () => {
+  it('lets the Manager edit a pending rule set but does not show approval or activation actions', async () => {
     vi.spyOn(rules, 'findRuleSet').mockResolvedValue({ ruleSet: draft })
     renderAt('/scoring-rules/r1', 'Manager')
     expect(await screen.findByRole('link', { name: 'Edit draft' })).toHaveAttribute('href', '/scoring-rules/r1/edit')
-    expect(screen.getByRole('button', { name: 'Approve rule set' })).toBeInTheDocument()
-    expect(screen.getByText(/No Auditor approval is recorded/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Review: approve' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Activate rule set' })).not.toBeInTheDocument()
-  })
-
-  it('activates an approved set only after confirmation', async () => {
-    vi.spyOn(rules, 'findRuleSet').mockResolvedValue({ ruleSet: { ...draft, status: 'Approved', reviewOutcome: 'Approved' } })
-    const activate = vi.spyOn(rules, 'activateRuleSet').mockResolvedValue(draft)
-    renderAt('/scoring-rules/r1', 'Manager')
-    await userEvent.click(await screen.findByRole('button', { name: 'Activate rule set' }))
-    expect(activate).not.toHaveBeenCalled()
-    expect(screen.getByText('Activate this rule set?')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Activate rule set' }))
-    expect(activate).toHaveBeenCalledTimes(1)
-    expect(await screen.findByText('Rule set activated.')).toBeInTheDocument()
-  })
-
-  it('shows the server message when approval is refused', async () => {
-    vi.spyOn(rules, 'findRuleSet').mockResolvedValue({ ruleSet: draft })
-    vi.spyOn(rules, 'approveRuleSet').mockRejectedValue(new Error('The Auditor review is required first.'))
-    renderAt('/scoring-rules/r1', 'Manager')
-    await userEvent.click(await screen.findByRole('button', { name: 'Approve rule set' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Approve rule set' }))
-    expect(await screen.findByText('The Auditor review is required first.')).toBeInTheDocument()
   })
 
   it('says so when the rule set does not exist', async () => {
     vi.spyOn(rules, 'findRuleSet').mockResolvedValue({ ruleSet: null })
     renderAt('/scoring-rules/zzz', 'Manager')
     expect(await screen.findByText('This rule set was not found.')).toBeInTheDocument()
+  })
+
+  it('explains when a legacy active flag has no governance history', async () => {
+    vi.spyOn(rules, 'findRuleSet').mockResolvedValue({
+      ruleSet: { ...draft, status: 'NeedsGovernance' },
+    })
+    renderAt('/scoring-rules/r1', 'Manager')
+    expect(await screen.findByText(/marked active but is missing the required Auditor review record/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Activate rule set' })).not.toBeInTheDocument()
   })
 
   it('blocks a new draft whose weights do not add up and sends nothing', async () => {
@@ -174,10 +184,10 @@ describe('scoring rule pages', () => {
     expect(await screen.findByText('Scoring rule set')).toBeInTheDocument()
   })
 
-  it('refuses to edit a rule set that is not a draft', async () => {
+  it('refuses to edit a rule set that is active', async () => {
     vi.spyOn(rules, 'findRuleSet').mockResolvedValue({ ruleSet: { ...draft, status: 'Active' } })
     renderAt('/scoring-rules/r1/edit', 'Manager')
-    expect(await screen.findByText('Only a draft rule set can be edited.')).toBeInTheDocument()
+    expect(await screen.findByText('Only pending or rejected versions can be edited.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save draft' })).not.toBeInTheDocument()
   })
 })

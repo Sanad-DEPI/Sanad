@@ -1,8 +1,5 @@
 import type { TranslationKey } from '../i18n/translations/types'
 
-// The backend request/response DTOs were not part of the upload. Everything the UI assumes
-// about the case survey lives in this file: field names (from the product brief) and the
-// option values for the four choice fields (UNVERIFIED, confirm against the backend enums).
 export type SurveyKind = 'money' | 'count' | 'choice'
 
 export interface SurveyField {
@@ -28,14 +25,21 @@ export const surveyFieldNames = [
   'homeCondition',
 ] as const
 
+export const housingTypeOptions = ['Owned', 'Rented', 'NoStableHousing'] as const
+
 export type SurveyFieldName = (typeof surveyFieldNames)[number]
 export type SurveyValues = Record<SurveyFieldName, string>
+export interface SurveyBody extends Record<SurveyFieldName, number | string> {
+  needsIncomeProof: boolean
+  needsMedicalProof: boolean
+  needsHousingProof: boolean
+}
 
 export const surveyFields: readonly SurveyField[] = [
   { name: 'familySize', kind: 'count', min: 1 },
   { name: 'monthlyIncome', kind: 'money', min: 0 },
   { name: 'monthlyRent', kind: 'money', min: 0 },
-  { name: 'housingType', kind: 'choice', options: ['Owned', 'Rented', 'Shared', 'Informal'] },
+  { name: 'housingType', kind: 'choice', options: housingTypeOptions },
   { name: 'homeCondition', kind: 'choice', options: ['Good', 'Fair', 'Poor', 'Unsafe'] },
   { name: 'providerStatus', kind: 'choice', options: ['Employed', 'Irregular', 'Unemployed', 'Disabled', 'Absent'] },
   { name: 'childrenUnder6', kind: 'count', min: 0 },
@@ -86,11 +90,19 @@ export function validateSurvey(values: SurveyValues): SurveyErrors {
   return errors
 }
 
-/** Builds the request body (numbers as numbers, choices as the selected option value). */
-export function surveyToBody(values: SurveyValues): Record<SurveyFieldName, number | string> {
+/** Builds the backend survey body, including proof requirements derived from approved answers. */
+export function surveyToBody(values: SurveyValues): SurveyBody {
   const body = {} as Record<SurveyFieldName, number | string>
   for (const field of surveyFields) {
     body[field.name] = field.kind === 'choice' ? values[field.name].trim() : (parseNumber(values[field.name], field.kind === 'count') ?? 0)
   }
-  return body
+  const monthlyMedicalSpend = parseNumber(values.monthlyMedicalSpend, false) ?? 0
+  return {
+    ...body,
+    needsIncomeProof: values.providerStatus === 'Employed',
+    needsMedicalProof: monthlyMedicalSpend > 0,
+    needsHousingProof: values.housingType === 'Rented',
+  }
 }
+
+export const surveyRequestBody = (values: SurveyValues) => ({ survey: surveyToBody(values) })

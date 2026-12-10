@@ -1,17 +1,26 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { navByRole } from '../../app/navigation'
+import { primaryRole } from '../../app/roleHome'
 import { useLanguage } from '../../app/i18n/useLanguage'
+import { useAuth } from '../auth/authContext'
+import { useTranslation } from '../../i18n/languageContext'
+import { UserMenu } from '../../layouts/UserMenu'
 import { homeContent } from './homeContent'
 import { useScrolled } from './hooks'
 
 export function SiteHeader() {
   const { language, toggleLanguage } = useLanguage()
+  const { t } = useTranslation()
+  const { user } = useAuth()
   const content = homeContent[language]
   const scrolled = useScrolled(24)
   const [open, setOpen] = useState(false)
   const solid = scrolled || open
   const logo = '/brand/sanad-logo-cream.png'
   const classes = ['top-nav', solid && 'top-nav--solid'].filter(Boolean).join(' ')
+  const role = user ? primaryRole(user.roles) : null
+  const dashboard = role ? navByRole[role]?.[0] : undefined
 
   return (
     <header className={classes}>
@@ -29,9 +38,20 @@ export function SiteHeader() {
         </nav>
 
         <div className="top-nav__cluster">
-          <Link className="top-nav__login" to="/login">
-            {content.header.login}
-          </Link>
+          {user ? (
+            <>
+              {dashboard && (
+                <Link className="top-nav__login" to={dashboard.to}>
+                  {t(dashboard.labelKey)}
+                </Link>
+              )}
+              <UserMenu />
+            </>
+          ) : (
+            <Link className="top-nav__login" to="/login">
+              {content.header.login}
+            </Link>
+          )}
           <Link className="button button--accent" to="/donate">
             {content.header.donate}
           </Link>
@@ -62,9 +82,17 @@ export function SiteHeader() {
             {item.label}
           </a>
         ))}
-        <Link className="top-nav__drawer-link" to="/login">
-          {content.header.login}
-        </Link>
+        {user && dashboard ? (
+          <Link className="top-nav__drawer-link" to={dashboard.to}>
+            {t(dashboard.labelKey)}
+          </Link>
+        ) : (
+          !user && (
+            <Link className="top-nav__drawer-link" to="/login">
+              {content.header.login}
+            </Link>
+          )
+        )}
         <Link className="top-nav__drawer-link" to="/donate">
           {content.header.donate}
         </Link>

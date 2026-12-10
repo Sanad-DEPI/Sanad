@@ -86,6 +86,35 @@ public class PaymentSimulationServiceTests
     }
 
     [Fact]
+    public async Task SimulateGuest_ValidReceiptTokenMarksGuestDonationSucceeded()
+    {
+        var guest = Donation.CreateGuest("guest@example.test", "guest-token", 100m, 0m, "EGP", time.Now.UtcDateTime);
+        var guestTransaction = PaymentTransaction.Create(guest.Id, "Fake", "guest-ref", "Initiated");
+        store.Donations.Add(guest);
+        store.Transactions.Add(guestTransaction);
+
+        var result = await CreateService().SimulateGuestAsync("guest-ref", "guest-token", true);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(WebhookOutcome.Processed, result.Value);
+        Assert.Equal(DonationStatus.Succeeded, guest.Status);
+    }
+
+    [Fact]
+    public async Task SimulateGuest_InvalidReceiptTokenDoesNotChangeDonation()
+    {
+        var guest = Donation.CreateGuest("guest@example.test", "guest-token", 100m, 0m, "EGP", time.Now.UtcDateTime);
+        var guestTransaction = PaymentTransaction.Create(guest.Id, "Fake", "guest-ref", "Initiated");
+        store.Donations.Add(guest);
+        store.Transactions.Add(guestTransaction);
+
+        var result = await CreateService().SimulateGuestAsync("guest-ref", "wrong-token", true);
+
+        Assert.Equal(ServiceStatus.NotFound, result.Status);
+        Assert.Equal(DonationStatus.Pending, guest.Status);
+    }
+
+    [Fact]
     public async Task Simulate_UnknownReference_IsNotFound()
     {
         var result = await CreateService().SimulateAsync("user-1", "missing", true);

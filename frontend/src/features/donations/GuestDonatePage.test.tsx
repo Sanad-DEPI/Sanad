@@ -35,12 +35,16 @@ describe('GuestDonatePage', () => {
 
   it('stores the donation id and receipt token in session storage, then shows the returned fee', async () => {
     vi.spyOn(donationService, 'createGuestDonation').mockResolvedValue({
-      donationId: 'd1', receiptToken: 'tok', paymentUrl: 'https://pay.example/x', amount: 100, fee: 3, currency: 'EGP', expiresAtUtc: null,
+      donationId: 'd1', receiptToken: 'tok', paymentUrl: 'http://localhost:5174/payments/fake/fake-123', amount: 100, fee: 3, currency: 'EGP', expiresAtUtc: null,
     })
     renderPage('/donate/guest?amount=100')
     await userEvent.type(screen.getByLabelText('Email for your receipt'), 'a@b.co')
     await userEvent.click(screen.getByRole('button', { name: 'Continue to payment' }))
     expect(await screen.findByText('Processing fee')).toBeInTheDocument()
-    expect(JSON.parse(window.sessionStorage.getItem('sanad.pendingDonation')!)).toMatchObject({ donationId: 'd1', receiptToken: 'tok' })
+    expect(JSON.parse(window.sessionStorage.getItem('sanad.pendingDonation')!)).toMatchObject({
+      donationId: 'd1',
+      receiptToken: 'tok',
+      gatewayRef: 'fake-123',
+    })
   })
 })

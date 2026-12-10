@@ -1,6 +1,6 @@
 import { AxiosError } from 'axios'
 import { describe, expect, it } from 'vitest'
-import { getApiErrorMessage, toApiError } from './errors'
+import { envelopeError, getApiErrorMessage, toApiError } from './errors'
 
 function axiosFailure(status: number, data: unknown, headers: Record<string, string> = {}) {
   const error = new AxiosError('Request failed')
@@ -34,6 +34,26 @@ describe('toApiError', () => {
     const error = toApiError(axiosFailure(400, { title: 'One or more validation errors occurred.', errors: { Email: ['Required'] } }))
     expect(error.fieldErrors).toEqual({ email: ['Required'] })
     expect(error.message).toBe('Required')
+  })
+
+  it('prefers field details over the generic family validation message', () => {
+    const error = toApiError(axiosFailure(400, {
+      succeeded: false,
+      message: 'Validation failed.',
+      errors: { 'Members[0].NationalId': ['A valid national ID is required.'] },
+    }))
+    expect(error.fieldErrors).toEqual({ 'members[0].NationalId': ['A valid national ID is required.'] })
+    expect(error.message).toBe('A valid national ID is required.')
+  })
+
+  it('surfaces model-validation details after the generic case validation message', () => {
+    const body = {
+      succeeded: false,
+      message: 'Validation failed.',
+      errors: ['Survey: The Survey field is required.'],
+    }
+    expect(toApiError(axiosFailure(400, body)).message).toBe('Survey: The Survey field is required.')
+    expect(envelopeError(body).message).toBe('Survey: The Survey field is required.')
   })
 
   it('returns an existing ApiError unchanged', () => {

@@ -14,23 +14,23 @@ export function FamilyRecord({ raw }: { raw: unknown }) {
   const columns = Array.from(new Set(members.flatMap((member) => member.map((field) => field.key))))
   return (
     <>
-      <section className="card card--stack" aria-labelledby="family-info">
+      <section className="card card--stack staff-family-record__section" aria-labelledby="family-info">
         <h2 id="family-info" className="card__title">{t('staff.families.info')}</h2>
         {fields.length === 0 ? (
           <p className="muted">{t('staff.families.noFields')}</p>
         ) : (
-          <dl className="detail-list">
+          <dl className="detail-list staff-family-record__details">
             {fields.map((field) => (
               <div key={field.key} style={{ display: 'contents' }}>
                 <dt>{label(field.key)}</dt>
-                <dd>{value(field.value)}</dd>
+                <dd>{value(field.value, field.key)}</dd>
               </div>
             ))}
           </dl>
         )}
       </section>
       {members.length > 0 && (
-        <section className="card card--stack" aria-labelledby="family-members">
+        <section className="card card--stack staff-family-record__section" aria-labelledby="family-members">
           <h2 id="family-members" className="card__title">{t('staff.families.members')}</h2>
           {columns.length === 0 ? (
             <p className="muted">{t('staff.families.noFields')}</p>
@@ -49,7 +49,7 @@ export function FamilyRecord({ raw }: { raw: unknown }) {
                     <tr key={index}>
                       {columns.map((key) => {
                         const found = member.find((field) => field.key === key)
-                        return <td key={key}>{found ? value(found.value) : '—'}</td>
+                        return <td key={key}>{found ? value(found.value, key) : '—'}</td>
                       })}
                     </tr>
                   ))}

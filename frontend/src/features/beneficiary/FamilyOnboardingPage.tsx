@@ -12,6 +12,7 @@ import {
   headFields,
   validateHead,
   validateMember,
+  validateOnboardingMembers,
   type FieldError,
   type HeadField,
   type HeadValues,
@@ -23,7 +24,20 @@ import { toApiError } from '../../services/errors'
 import { useAuth } from '../auth/authContext'
 import { MemberFields } from './MemberFields'
 
-type MemberErrors = Partial<Record<MemberField, FieldError>>
+type MemberErrors = Partial<Record<MemberField, FieldError | string>>
+const headFieldByApiName: Record<string, HeadField> = {
+  headfullname: 'headFullName',
+  phone: 'phoneNumber',
+  address: 'address',
+  governorate: 'governorate',
+}
+const memberFieldByApiName: Record<string, MemberField> = {
+  fullname: 'fullName',
+  nationalid: 'nationalId',
+  birthdate: 'dateOfBirth',
+  gender: 'gender',
+  relation: 'relationship',
+}
 
 export function FamilyOnboardingPage() {
   const { t } = useTranslation()
@@ -40,8 +54,22 @@ export function FamilyOnboardingPage() {
 
   if (onboardingComplete === true && !submitting && !created) return <Navigate to="/beneficiary/cases" replace />
 
-  function updateMember(index: number, field: MemberField, value: string) {
-    setMembers((list) => list.map((m, i) => (i === index ? { ...m, [field]: value } : m)))
+  function updateMember(index: number, field: MemberField, value: string | boolean) {
+    setMembers((list) => list.map((member, i) => {
+      if (field === 'isHouseholdHead' && value === true) {
+        return { ...member, isHouseholdHead: i === index }
+      }
+      if (i !== index) return member
+      switch (field) {
+        case 'fullName': return { ...member, fullName: String(value) }
+        case 'nationalId': return { ...member, nationalId: String(value) }
+        case 'relationship': return { ...member, relationship: String(value) }
+        case 'dateOfBirth': return { ...member, dateOfBirth: String(value) }
+        case 'gender': return { ...member, gender: String(value) }
+        case 'isProvider': return { ...member, isProvider: Boolean(value) }
+        case 'isHouseholdHead': return { ...member, isHouseholdHead: false }
+      }
+    }))
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -56,6 +84,11 @@ export function FamilyOnboardingPage() {
       setFormError(t('family.onboarding.fixErrors'))
       return
     }
+    const memberSetupError = validateOnboardingMembers(head.headFullName, members)
+    if (memberSetupError) {
+      setFormError(t(`family.onboarding.${memberSetupError}` as TranslationKey))
+      return
+    }
 
     setSubmitting(true)
     try {
@@ -68,9 +101,29 @@ export function FamilyOnboardingPage() {
     } catch (error) {
       const apiError = toApiError(error)
       const serverFields: Partial<Record<HeadField, string>> = {}
-      for (const field of headFields) if (apiError.fieldErrors[field]?.length) serverFields[field] = apiError.fieldErrors[field][0]
+      const serverMemberErrors: MemberErrors[] = members.map(() => ({}))
+      let hasMappedFieldErrors = false
+      for (const [apiField, messages] of Object.entries(apiError.fieldErrors)) {
+        const message = messages[0]
+        if (!message) continue
+        const headField = headFieldByApiName[apiField.toLowerCase()]
+        if (headField) {
+          serverFields[headField] = message
+          hasMappedFieldErrors = true
+          continue
+        }
+        const memberMatch = /^members\[(\d+)\]\.(fullName|nationalId|birthDate|gender|relation)$/i.exec(apiField)
+        if (!memberMatch) continue
+        const memberIndex = Number(memberMatch[1])
+        const memberField = memberFieldByApiName[memberMatch[2].toLowerCase()]
+        if (memberField && serverMemberErrors[memberIndex]) {
+          serverMemberErrors[memberIndex][memberField] = message
+          hasMappedFieldErrors = true
+        }
+      }
       setHeadErrors(serverFields)
-      setFormError(apiError.message || t('common.loadFailed'))
+      setMemberErrors(serverMemberErrors)
+      setFormError(hasMappedFieldErrors ? t('family.onboarding.fixErrors') : apiError.message || t('common.loadFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -98,7 +151,7 @@ export function FamilyOnboardingPage() {
               onChange={(value) => setHead((h) => ({ ...h, [field]: value }))}
               error={headError(field)}
               type={field === 'phoneNumber' ? 'tel' : 'text'}
-              inputMode={field === 'phoneNumber' || field === 'nationalId' ? 'numeric' : undefined}
+              inputMode={field === 'phoneNumber' ? 'numeric' : undefined}
               required
             />
           ))}
@@ -109,7 +162,13 @@ export function FamilyOnboardingPage() {
         {members.map((member, index) => (
           <fieldset key={index} className="member-row">
             <legend>{t('family.onboarding.memberNumber', { n: index + 1 })}</legend>
-            <MemberFields idPrefix={`member-${index}`} values={member} errors={memberErrors[index] ?? {}} onChange={(field, value) => updateMember(index, field, value)} />
+            <MemberFields
+              idPrefix={`member-${index}`}
+              values={member}
+              errors={memberErrors[index] ?? {}}
+              onChange={(field, value) => updateMember(index, field, value)}
+              allowHouseholdHead
+            />
             <Button
               variant="ghost"
               size="sm"

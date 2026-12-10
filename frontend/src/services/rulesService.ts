@@ -33,16 +33,5 @@ export async function updateRuleSet(id: string, values: RuleValues): Promise<Rul
 
 /** Auditor only. Body { outcome, comment } is UNVERIFIED (ReviewScoringRuleSetRequest is not in the upload). */
 export async function reviewRuleSet(id: string, outcome: ReviewOutcome, comment: string): Promise<RuleSet> {
-  const body: Record<string, string> = { outcome }
-  if (comment) body.comment = comment
-  return normalizeRuleSet(await http.post(`/scoring/rule-sets/${id}/review`, body))
-}
-
-export async function approveRuleSet(id: string): Promise<RuleSet> {
-  return normalizeRuleSet(await http.post(`/scoring/rule-sets/${id}/approve`))
-}
-
-/** The controller reads `ConfirmActivation == true`, so the body is { confirmActivation: true }. */
-export async function activateRuleSet(id: string): Promise<RuleSet> {
-  return normalizeRuleSet(await http.post(`/scoring/rule-sets/${id}/activate`, { confirmActivation: true }))
+  return normalizeRuleSet(await http.post(`/scoring/rule-sets/${id}/review`, { outcome, comments: comment }))
 }

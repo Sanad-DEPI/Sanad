@@ -3,7 +3,7 @@ import type { ApprovalDecision, ApprovalStep } from '../lib/approval'
 import { parseAmount } from '../lib/amount'
 import { normalizeCase, normalizeCaseDetail, normalizeDocument, type CaseDetail, type CaseDocument, type CaseItem } from '../types/beneficiary'
 import { normalizeOfficerNeed, normalizeReviewerNeed, type OfficerNeed, type ReviewerNeed } from '../types/staff'
-import { surveyToBody, type SurveyValues } from '../lib/survey'
+import { surveyRequestBody, type SurveyValues } from '../lib/survey'
 
 export const staffPageSize = 20
 
@@ -26,7 +26,7 @@ export async function recordApproval(caseId: string, step: ApprovalStep, decisio
 
 /** Field Officer survey update after the visit (same endpoint and body as the beneficiary's). */
 export async function updateSurveyAsOfficer(caseId: string, values: SurveyValues): Promise<CaseDetail> {
-  return normalizeCaseDetail(await http.put(`/cases/${caseId}/survey`, surveyToBody(values)))
+  return normalizeCaseDetail(await http.put(`/cases/${caseId}/survey`, surveyRequestBody(values)))
 }
 
 export async function listCaseDocuments(caseId: string): Promise<CaseDocument[]> {

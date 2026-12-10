@@ -12,7 +12,10 @@ import { toApiError } from '../../services/errors'
 import { listCaseDocuments, openDocumentFile, rejectDocument, verifyDocument } from '../../services/staffService'
 import type { CaseDocument } from '../../types/beneficiary'
 
-const isPending = (doc: CaseDocument) => (doc.status ?? 'pending').toLowerCase() === 'pending'
+const isReviewable = (doc: CaseDocument) => {
+  const status = (doc.status ?? 'pending').replace(/[\s_-]/g, '').toLowerCase()
+  return status === 'draft' || status === 'pendingreview' || status === 'pending'
+}
 
 interface Props {
   caseId: string
@@ -98,11 +101,11 @@ export function ReviewDocumentsPanel({ caseId, onLoaded }: Props) {
                     <td>{typeLabel(doc.type)}</td>
                     <td><StatusBadge status={doc.status ?? 'pending'} /></td>
                     <td>{doc.uploadedAtUtc ? formatDate(doc.uploadedAtUtc, { dateStyle: 'medium' }) : '—'}</td>
-                    <td style={{ whiteSpace: 'normal' }}>{doc.rejectionReason ?? '—'}</td>
+                    <td className="review-documents__reason">{doc.rejectionReason ?? '—'}</td>
                     <td>
-                      <div className="filter-row">
+                      <div className="filter-row review-documents__actions">
                         <Button size="sm" variant="secondary" onClick={() => void open(doc)}>{t('staff.documents.open')}</Button>
-                        {isPending(doc) && (
+                        {isReviewable(doc) && (
                           <>
                             <Button
                               size="sm"

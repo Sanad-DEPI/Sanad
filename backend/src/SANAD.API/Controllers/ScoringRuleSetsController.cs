@@ -9,9 +9,8 @@ using SANAD.Domain.Constants;
 namespace SANAD.API.Controllers;
 
 /// <summary>
-/// Scoring rule sets under the approved governance workflow:
-/// Manager creates/edits a Draft -> Auditor reviews and records the outcome -> Manager approves ->
-/// Manager activates. Activation requires both the Auditor review and the Manager approval.
+/// Scoring rule sets under the approved governance workflow: Manager creates/edits a Draft, and
+/// Auditor review activates it when the outcome is Approved.
 /// </summary>
 [ApiController]
 [Route("api/scoring/rule-sets")]
@@ -102,67 +101,14 @@ public sealed class ScoringRuleSetsController(
             userId, AuditActions.ScoringRuleSetReviewed, AuditEntityNames.ScoringRuleSet,
             reviewed.Id.ToString(), reviewed.ReviewOutcome, cancellationToken);
 
+        if (reviewed.IsActive)
+        {
+            await auditTrail.RecordAsync(
+                userId, AuditActions.ScoringRuleSetActivated, AuditEntityNames.ScoringRuleSet,
+                reviewed.Id.ToString(), "Active", cancellationToken);
+        }
+
         return Ok(ApiResponse<ScoringRuleSetDto>.Ok(reviewed));
-    }
-
-    [HttpPost("{id:guid}/approve")]
-    [Authorize(Roles = AppRoles.Manager)]
-    [ProducesResponseType(typeof(ApiResponse<ScoringRuleSetDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> ApproveAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var userId = GetUserId();
-        if (string.IsNullOrWhiteSpace(userId))
-        {
-            return Unauthorized(ApiResponse<ScoringRuleSetDto>.Fail("Token has no user identifier."));
-        }
-
-        var approved = await service.ApproveAsync(id, userId, cancellationToken);
-        if (approved is null)
-        {
-            return NotFound(ApiResponse<ScoringRuleSetDto>.Fail("Scoring rule set not found."));
-        }
-
-        await auditTrail.RecordAsync(
-            userId, AuditActions.ScoringRuleSetApproved, AuditEntityNames.ScoringRuleSet,
-            approved.Id.ToString(), "Approved", cancellationToken);
-
-        return Ok(ApiResponse<ScoringRuleSetDto>.Ok(approved));
-    }
-
-    [HttpPost("{id:guid}/activate")]
-    [Authorize(Roles = AppRoles.Manager)]
-    [ProducesResponseType(typeof(ApiResponse<ScoringRuleSetDto>), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> ActivateAsync(
-        Guid id,
-        [FromBody] ActivateScoringRuleSetRequest request,
-        CancellationToken cancellationToken)
-    {
-        var userId = GetUserId();
-        if (string.IsNullOrWhiteSpace(userId))
-        {
-            return Unauthorized(ApiResponse<ScoringRuleSetDto>.Fail("Token has no user identifier."));
-        }
-
-        var activated = await service.ActivateAsync(
-            id,
-            userId,
-            request.ConfirmActivation == true,
-            cancellationToken);
-
-        if (activated is null)
-        {
-            return NotFound(ApiResponse<ScoringRuleSetDto>.Fail("Scoring rule set not found."));
-        }
-
-        await auditTrail.RecordAsync(
-            userId, AuditActions.ScoringRuleSetActivated, AuditEntityNames.ScoringRuleSet,
-            activated.Id.ToString(), "Active", cancellationToken);
-
-        return Ok(ApiResponse<ScoringRuleSetDto>.Ok(activated));
     }
 
     [HttpGet("active")]
