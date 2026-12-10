@@ -15,6 +15,7 @@ public sealed class CaseService(
     IDocumentReadinessService documentReadiness,
     IScoringService scoringService,
     IScoreResultRepository scoreResults,
+    TimeProvider timeProvider,
     IAllocationReleaseService? releases = null) : ICaseService
 {
     private static readonly HashSet<string> AllowedHousingTypes = new(HousingType.All, StringComparer.Ordinal);
@@ -53,7 +54,7 @@ public sealed class CaseService(
             return ApiResponse<CaseDto>.Fail("An active case already exists for this family. A new case can be submitted only after the previous case is closed.");
         }
 
-        var now = DateTime.UtcNow;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var caseEntity = new Case
         {
             Id = Guid.NewGuid(),
@@ -221,15 +222,14 @@ public sealed class CaseService(
         }
 
         var missingDocuments = await documentReadiness.GetMissingRequirementsAsync(
-            caseId,
+            caseEntity.Id,
             caseEntity.FamilyId,
             caseEntity.Survey,
             requireVerified: false,
             cancellationToken);
         if (missingDocuments.Count > 0)
         {
-            return ApiResponse<CaseDto>.Fail(
-                $"Required documents must be uploaded before submission: {string.Join(", ", missingDocuments)}.");
+            return ApiResponse<CaseDto>.Fail("Required documents must be uploaded before case submission.");
         }
 
         if (await caseRepository.HasOpenCaseForFamilyAsync(caseEntity.FamilyId, cancellationToken, caseEntity.Id))
@@ -237,7 +237,7 @@ public sealed class CaseService(
             return ApiResponse<CaseDto>.Fail("Another active case already exists for this family.");
         }
 
-        var now = DateTime.UtcNow;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         caseEntity.Status = CaseStatus.PendingReview;
         caseEntity.SubmittedAt = now;
         caseEntity.CurrentSubmissionCycleId ??= Guid.NewGuid();
@@ -395,7 +395,7 @@ public sealed class CaseService(
             }
         }
 
-        var now = DateTime.UtcNow;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var approval = new CaseApproval
         {
             Id = Guid.NewGuid(),
@@ -452,7 +452,7 @@ public sealed class CaseService(
             return ApiResponse<CaseDto>.Fail("Only Rejected cases can be returned to Draft.");
         }
 
-        var now = DateTime.UtcNow;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         caseEntity.VerifiedAt = null;
         caseEntity.CurrentSubmissionCycleId = Guid.NewGuid();
         await TransitionStatusAsync(caseEntity, CaseStatus.Draft, userId, "Returned to Draft for correction.", now, cancellationToken);
@@ -479,7 +479,7 @@ public sealed class CaseService(
             return ApiResponse<CaseDto>.Fail("This case cannot be withdrawn in its current status.");
         }
 
-        var now = DateTime.UtcNow;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         await TransitionStatusAsync(caseEntity, CaseStatus.Withdrawn, userId, request.Comment, now, cancellationToken);
 
         await caseRepository.SaveChangesAsync(cancellationToken);
@@ -538,7 +538,7 @@ public sealed class CaseService(
             return ApiResponse<CaseDto>.Fail("Final eligibility approval is required before closure.");
         }
 
-        await TransitionStatusAsync(caseEntity, CaseStatus.Closed, actorId, "Closed automatically after final payout.", DateTime.UtcNow, cancellationToken);
+        await TransitionStatusAsync(caseEntity, CaseStatus.Closed, actorId, "Closed automatically after final payout.", timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
         await caseRepository.SaveChangesAsync(cancellationToken);
         return ApiResponse<CaseDto>.Ok(MapCase(caseEntity, CaseView.Manager));
     }
@@ -551,7 +551,7 @@ public sealed class CaseService(
             return;
         }
 
-        var now = DateTime.UtcNow;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         await TransitionStatusAsync(caseEntity, CaseStatus.Paused, actorId, reason, now, cancellationToken);
     }
 
@@ -573,7 +573,7 @@ public sealed class CaseService(
             throw new InvalidOperationException("Cannot resume a paused case because its previous status is missing from history.");
         }
 
-        var now = DateTime.UtcNow;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var pausedDays = (int)Math.Max(0, (now - pauseEvent.ChangedAt).Days);
         caseEntity.PausedDays += pausedDays;
         await TransitionStatusAsync(caseEntity, pauseEvent.FromStatus, actorId, "Family account reactivated.", now, cancellationToken);
@@ -807,6 +807,9 @@ public sealed class CaseService(
             Status = caseEntity.Status,
             SubmittedAt = caseEntity.SubmittedAt,
             VerifiedAt = caseEntity.VerifiedAt,
+            FieldAssessmentApproved = view == CaseView.DocumentReviewer
+                ? HasApproval(caseEntity, CaseApprovalStep.FieldAssessment, CaseApprovalDecision.Approved)
+                : null,
             PausedDays = caseEntity.PausedDays,
             Survey = view is CaseView.FieldOfficer or CaseView.Owner or CaseView.Manager && caseEntity.Survey is not null
                 ? new CaseSurveyDto

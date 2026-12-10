@@ -85,6 +85,9 @@ temp/
 *.swp
 ~$*
 
+# SANAD.Seed run output (DEMO_ACCOUNTS.md is committed on purpose - do not ignore it)
+backend/tools/SANAD.Seed/**/SEED_REPORT.md
+
 # OS files
 .DS_Store
 Thumbs.db

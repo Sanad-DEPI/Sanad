@@ -80,43 +80,9 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
-var connectionString = builder.Configuration.GetConnectionString("Default")
-    ?? throw new InvalidOperationException("ConnectionStrings:Default is not configured.");
-builder.Services.AddDbContext<AppDbContext>((sp, options) =>
-{
-    options.UseSqlServer(connectionString);
-    options.AddInterceptors(sp.GetRequiredService<AuditLogAppendOnlyInterceptor>());
-});
-builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AppDbContext>());
+builder.Services.AddSanadServices(builder.Configuration, builder.Environment);
 
-builder.Services.AddIdentityCore<ApplicationUser>(options =>
-{
-    options.User.RequireUniqueEmail = true;
-    options.Password.RequiredLength = 8;
-    options.Password.RequireDigit = true;
-    options.Password.RequireUppercase = true;
-    options.Password.RequireNonAlphanumeric = false;
-    options.Lockout.AllowedForNewUsers = true;
-    options.Lockout.MaxFailedAccessAttempts = 5;
-    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-})
-.AddRoles<IdentityRole>()
-.AddEntityFrameworkStores<AppDbContext>()
-.AddSignInManager()
-.AddDefaultTokenProviders();
-
-builder.Services
-    .AddOptions<JwtOptions>()
-    .Bind(builder.Configuration.GetSection(JwtOptions.SectionName))
-    .Validate(options => options.ExpiryMinutes > 0, "Jwt:ExpiryMinutes must be greater than zero.")
-    .ValidateOnStart();
-builder.Services
-    .AddOptions<RefreshTokenOptions>()
-    .Bind(builder.Configuration.GetSection(RefreshTokenOptions.SectionName))
-    .Validate(options => options.LifetimeDays > 0, "RefreshToken:LifetimeDays must be greater than zero.")
-    .ValidateOnStart();
 var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
-builder.Services.AddOptions<EncryptionOptions>().Bind(builder.Configuration.GetSection(EncryptionOptions.SectionName));
 if (string.IsNullOrWhiteSpace(jwt.Secret) || Encoding.UTF8.GetByteCount(jwt.Secret) < 32)
 {
     throw new InvalidOperationException(
@@ -186,62 +152,14 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
-builder.Services.AddScoped<IIdentityService, IdentityService>();
-builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
-builder.Services.AddScoped<IRefreshTokenStore, IdentityRefreshTokenStore>();
-builder.Services.AddScoped<IAuthService, AuthService>();
-builder.Services.AddScoped<IStaffAdministrationService, StaffAdministrationService>();
-builder.Services.AddScoped<IStaffAccountStore, IdentityStaffAccountStore>();
-builder.Services.AddHostedService<ExpiredRefreshTokenCleanupService>();
-builder.Services.AddScoped<ICurrentUserReader, CurrentUserReader>();
-builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
-builder.Services.AddScoped<IFamilyRepository, FamilyRepository>();
-builder.Services.AddScoped<ICaseRepository, CaseRepository>();
-builder.Services.AddSingleton<IEncryptionService, AesEncryptionService>();
-builder.Services.AddScoped<ICaseService, CaseService>();
-builder.Services.AddScoped<IFamilyService, FamilyService>();
-
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(
-    builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
-builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
-builder.Services.AddScoped<IPayoutService, PayoutService>();
-builder.Services.AddScoped<IAllocationRepository, AllocationRepository>();
-builder.Services.AddScoped<IAllocationService, AllocationService>();
-builder.Services.AddScoped<IAllocationReleaseService, AllocationReleaseService>();
-
-
-builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetRepository, SANAD.Infrastructure.Persistence.Repositories.ScoringRuleSetRepository>();
-builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetService, SANAD.Application.Features.ScoringRules.ScoringRuleSetService>();
-builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
-builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
-builder.Services.AddHostedService<SANAD.Infrastructure.Services.ScoringRefreshWorker>();
-builder.Services.AddModule5Core(builder.Configuration);
-builder.Services.AddSingleton(
-builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
-builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
-builder.Services.AddScoped<IPayoutService, PayoutService>();
-builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentRepository, SANAD.Infrastructure.Persistence.Repositories.DocumentRepository>();
-builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentService, SANAD.Application.Features.Documents.DocumentService>();
-builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentReadinessService, SANAD.Application.Features.Documents.DocumentReadinessService>();
-builder.Services.AddSingleton<SANAD.Application.Features.Documents.IFileStorage>(sp =>
-    new SANAD.Infrastructure.Storage.LocalFileStorage(
-        sp.GetRequiredService<IConfiguration>()["Storage:DocumentsRoot"]
-        ?? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "sanad-files")));
-
-builder.Services.AddDonationsModule(builder.Configuration, builder.Environment);
-
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-                     ?? ["http://localhost:5173"];
+                     ?? ["http://localhost:5173", "http://localhost:5174"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
     .WithOrigins(allowedOrigins)
     .AllowAnyHeader()
     .AllowAnyMethod()));
 
 builder.Services.AddHealthChecks();
-
-builder.Services.AddScoped<SANAD.Application.Features.SpecificNeeds.ISpecificNeedRepository, SANAD.Infrastructure.Persistence.Repositories.SpecificNeedRepository>();
-builder.Services.AddScoped<SANAD.Application.Features.SpecificNeeds.ISpecificNeedService, SANAD.Application.Features.SpecificNeeds.SpecificNeedService>();
 
 var app = builder.Build();
 

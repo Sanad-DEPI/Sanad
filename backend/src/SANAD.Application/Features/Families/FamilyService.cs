@@ -6,7 +6,8 @@ namespace SANAD.Application.Features.Families;
 public sealed class FamilyService(
     IFamilyRepository familyRepository,
     SANAD.Application.Features.Cases.ICaseService caseService,
-    IEncryptionService encryptionService) : IFamilyService
+    IEncryptionService encryptionService,
+    TimeProvider timeProvider) : IFamilyService
 {
     public async Task<ApiResponse<FamilyDto>> GetMyFamilyAsync(string userId, CancellationToken cancellationToken = default)
     {
@@ -53,7 +54,7 @@ public sealed class FamilyService(
             return ApiResponse<FamilyDto>.Fail("At least one family member is required.");
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
         var headMembers = request.Members.Where(member => member.IsHouseholdHead).ToList();
         if (headMembers.Count != 1)
         {
@@ -132,7 +133,7 @@ public sealed class FamilyService(
             AddressEnc = encryptionService.Encrypt(request.Address.Trim()),
             PhoneEnc = encryptionService.Encrypt(request.Phone.Trim()),
             Governorate = request.Governorate.Trim(),
-            CreatedAt = DateTime.UtcNow,
+            CreatedAt = timeProvider.GetUtcNow().UtcDateTime,
             IsDeleted = false
         };
 
@@ -164,12 +165,12 @@ public sealed class FamilyService(
             return ApiResponse<FamilyMemberDto>.Fail("No family profile found for this account. Register a family first.");
         }
 
-        if (request.BirthDate > DateOnly.FromDateTime(DateTime.UtcNow))
+        if (request.BirthDate > DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime))
         {
             return ApiResponse<FamilyMemberDto>.Fail("Member birth date cannot be in the future.");
         }
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
         var nationalId = request.NationalId?.Trim();
         if (IsAdult(request.BirthDate, today) && string.IsNullOrWhiteSpace(nationalId))
         {
@@ -274,7 +275,7 @@ public sealed class FamilyService(
         }
 
         family.IsDeleted = true;
-        family.DeletedAt = DateTime.UtcNow;
+        family.DeletedAt = timeProvider.GetUtcNow().UtcDateTime;
         family.DeletedById = managerUserId;
         family.DeactivationReason = reason;
 
