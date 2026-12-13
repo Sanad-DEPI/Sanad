@@ -1,5 +1,8 @@
 # SANAD (SACMP)
 
+![SANAD Roadmap](docs/infographic/sanad-roadmap.png)
+[SANAD Presentation (PDF)](docs/presentation/SANAD_Presentation_EN_v4.pdf)
+
 Smart Aid & Charity Management Platform — a charity management system planned for family registration and case management, identity validation, document verification, needs assessment and scoring, donations and payments, fund allocation, payout authorization and execution, notifications, reporting, and audit trails.
 
 **Status:** all five modules are implemented end to end: family and case
